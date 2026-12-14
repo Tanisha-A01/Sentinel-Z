@@ -16,9 +16,14 @@ st.set_page_config(page_title="Sentinel-Z", page_icon="◉", layout="wide", init
 
 CSS = """
 <style>
-:root { --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --blue:#0071e3; --paper:#f5f5f7; }
-html, body, [class*="css"] { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); }
-.stApp { background:var(--paper); }
+:root { --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --blue:#0071e3; --paper:#f5f5f7;
+        --text-color:#1d1d1f; --background-color:#f5f5f7; --secondary-background-color:#fff; }
+html, body, [class*="css"] { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); color-scheme:light; }
+.stApp, [data-testid="stAppViewContainer"] { background:var(--paper)!important; color:#1d1d1f!important; }
+.stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp [data-testid="stMarkdownContainer"],
+.stApp [data-testid="stWidgetLabel"],.stApp [data-testid="stRadio"] [role="radiogroup"] { color:#1d1d1f!important; }
+.stApp .hero p,.stApp .section-note,.stApp .eyebrow,.stApp .brand-sub,.stApp .metric-label,
+.stApp .metric-note,.stApp [data-testid="stCaptionContainer"] { color:#6e6e73!important; }
 [data-testid="stHeader"] { background:rgba(245,245,247,.88); }
 [data-testid="stSidebar"] { background:#fff; border-right:1px solid var(--line); }
 [data-testid="stSidebar"] > div:first-child { padding-top:1.4rem; }
@@ -57,7 +62,7 @@ st.markdown(CSS, unsafe_allow_html=True)
 
 def init_state():
     defaults = {"incidents": [], "videos_processed": 0, "people_total": 0, "last_fps": None,
-                "last_run": None, "selected_incident": None, "latest_result": None}
+                "last_run": None, "selected_incident": None, "latest_result": None, "active_upload": None}
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
@@ -74,6 +79,13 @@ def metric(label, value, note=""):
     st.markdown(f'<div class="metric"><div class="metric-label">{label}</div><div class="metric-value">{value}</div><div class="metric-note">{note}</div></div>', unsafe_allow_html=True)
 
 
+def go_to_live_analysis():
+    # Button callbacks run before widgets are instantiated on the next rerun,
+    # so changing the navigation radio here is safe.
+    st.session_state.active_upload = st.session_state.get("overview_upload")
+    st.session_state.nav_page = "Live Analysis"
+
+
 def local_clock_in_range(start: dt.time, end: dt.time, current: dt.time) -> bool:
     return start <= current <= end if start <= end else current >= start or current <= end
 
@@ -82,9 +94,9 @@ def detect_people(frame, hog, threshold):
     rects, weights = hog.detectMultiScale(frame, winStride=(8, 8), padding=(8, 8), scale=1.05)
     found = []
     for (x, y, w, h), score in zip(rects, weights):
-        confidence = min(0.99, max(0.0, float(score) / 2.5))
-        if confidence >= threshold:
-            found.append((int(x), int(y), int(w), int(h), confidence))
+        detector_score = float(score)
+        if detector_score >= threshold:
+            found.append((int(x), int(y), int(w), int(h), detector_score))
     return found
 
 
@@ -117,7 +129,7 @@ def analyze_video(upload, settings, preview, progress, status):
     people_seen = 0
     run_incidents = []
     loiter_start = {}
-    last_event = {}
+    active_event_keys = set()
     start_time = time.perf_counter()
     max_frames = settings["max_frames"]
     try:
@@ -126,7 +138,7 @@ def analyze_video(upload, settings, preview, progress, status):
             if not ok:
                 break
             frame_i += 1
-            boxes = detect_people(frame, hog, settings["confidence"])
+            boxes = detect_people(frame, hog, settings["score_threshold"])
             people_seen += len(boxes)
             now_seconds = (frame_i - 1) / fps_src if fps_src else (frame_i - 1) / 10
             # Video files rarely carry a trustworthy capture timestamp. Use the
@@ -134,6 +146,8 @@ def analyze_video(upload, settings, preview, progress, status):
             current_clock = (dt.datetime.combine(dt.date.today(), dt.time()) + dt.timedelta(seconds=now_seconds)).time()
             restricted_now = settings["hours_enabled"] and local_clock_in_range(settings["hours_start"], settings["hours_end"], current_clock)
             x1, y1, x2, y2 = zone_px
+            current_event_keys = set()
+            logged_event_keys = set()
             cv2.rectangle(frame, (x1, y1), (x2, y2), (225, 130, 40), 2)
             for x, y, w, h, conf in boxes:
                 cx, cy = x + w // 2, y + h // 2
@@ -154,19 +168,22 @@ def analyze_video(upload, settings, preview, progress, status):
                     reasons.append("Extended presence")
                 event_kind = ", ".join(reasons)
                 event_key = (tid, event_kind)
-                if event_kind and now_seconds - last_event.get(event_key, -999) >= 4:
-                    last_event[event_key] = now_seconds
+                if event_kind:
+                    current_event_keys.add(event_key)
+                if event_kind and event_key not in active_event_keys and event_key not in logged_event_keys:
                     shown_time = str(dt.timedelta(seconds=int(now_seconds)))
                     rgb = (195, 64, 56) if restricted_now else (210, 129, 32)
                     annotated = frame.copy()
                     cv2.rectangle(annotated, (x1,y1), (x2,y2), (225,130,40), 2)
                     cv2.rectangle(annotated, (x,y), (x+w,y+h), rgb, 2)
                     run_incidents.append({"time": shown_time, "seconds": now_seconds, "category": event_kind,
-                                          "explanation": f"Person detected at {int(conf*100)}% confidence.", "tracking_id": f"P-{tid:03d}",
+                                          "explanation": f"Person detection score {conf:.2f}.", "tracking_id": f"P-{tid:03d}",
                                           "status": "New", "evidence": Image.fromarray(cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB))})
+                    logged_event_keys.add(event_key)
                 color = (195,64,56) if event_kind else (55,145,100)
                 cv2.rectangle(frame, (x,y), (x+w,y+h), color, 2)
-                cv2.putText(frame, f"Person {conf:.0%}", (x,max(18,y-7)), cv2.FONT_HERSHEY_SIMPLEX,.5,color,1,cv2.LINE_AA)
+                cv2.putText(frame, f"Person · score {conf:.2f}", (x,max(18,y-7)), cv2.FONT_HERSHEY_SIMPLEX,.5,color,1,cv2.LINE_AA)
+            active_event_keys = current_event_keys
             if frame_i % 4 == 0 or frame_i == 1:
                 preview.image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), use_container_width=True)
                 elapsed = max(.001, time.perf_counter()-start_time)
@@ -185,7 +202,7 @@ def analyze_video(upload, settings, preview, progress, status):
 
 
 def render_overview():
-    page_heading("Intelligent surveillance. Clear decisions.", "Sentinel-Z identifies people in video and flags activity that matches your configured security rules. Processing stays on this device.")
+    page_heading("Intelligent surveillance. Clear decisions.", "Sentinel-Z identifies people in video and flags activity that matches your configured security rules. Video is processed by the computer or hosting service running this app.")
     cols = st.columns(4, gap="medium")
     values = [("Videos processed", f"{st.session_state.videos_processed}", "This session"),
               ("Security events", f"{len(st.session_state.incidents)}", "Generated by your rules"),
@@ -198,11 +215,7 @@ def render_overview():
     upload = st.file_uploader("Choose a video", type=["mp4", "mov", "avi", "mkv"], key="overview_upload", label_visibility="collapsed")
     if upload:
         st.caption(f"Ready to analyze · {upload.name} · {upload.size / 1_000_000:.1f} MB")
-        if st.button("Open live analysis", type="primary"):
-            st.session_state.pending_upload = upload
-            st.session_state.page = "Live Analysis"
-            st.session_state.nav_page = "Live Analysis"
-            st.rerun()
+        st.button("Open live analysis", type="primary", on_click=go_to_live_analysis)
     if st.session_state.last_run:
         st.write("")
         r=st.session_state.last_run
@@ -216,7 +229,7 @@ def render_analysis(settings):
     left, right = st.columns([1.7, 1], gap="large")
     with right:
         st.markdown('<div class="section-title">Analysis settings</div><div class="section-note">Applied to the next run.</div>', unsafe_allow_html=True)
-        confidence = st.slider("Detection confidence", .10, .90, .35, .05, format="%.2f", help="Higher values keep only more confident person detections.")
+        score_threshold = st.slider("Detection score threshold", .10, .90, .35, .05, format="%.2f", help="HOG detector scores are not probabilities. Higher values keep stronger detections.")
         st.markdown("**Restricted zone**")
         st.caption("Set the zone as percentages of the video frame.")
         a,b=st.columns(2)
@@ -234,14 +247,13 @@ def render_analysis(settings):
             with bb: end=st.time_input("Until",value=dt.time(6,0))
             st.caption("Schedule checks use the clip timeline, starting at 00:00:00, because uploads do not reliably include capture time.")
         max_frames = st.select_slider("Frame processing limit", options=[300, 600, 1200, 2400, 6000], value=1200, format_func=lambda x:f"{x:,} frames")
-        settings={"confidence":confidence,"zone":(x1,y1,x2,y2),"loiter":loiter,"hours_enabled":hours_enabled,
+        settings={"score_threshold":score_threshold,"zone":(x1,y1,x2,y2),"loiter":loiter,"hours_enabled":hours_enabled,
                   "hours_start":start,"hours_end":end,"max_frames":max_frames}
     with left:
-        upload=st.file_uploader("Choose video",type=["mp4","mov","avi","mkv"], key="analysis_upload", label_visibility="collapsed")
-        pending=st.session_state.pop("pending_upload",None)
-        if pending is not None and upload is None:
-            upload=pending
-            st.info(f"Selected {pending.name}. Start analysis below.")
+        uploaded=st.file_uploader("Choose video",type=["mp4","mov","avi","mkv"], key="analysis_upload", label_visibility="collapsed")
+        if uploaded is not None:
+            st.session_state.active_upload=uploaded
+        upload=uploaded or st.session_state.active_upload
         if not upload:
             st.markdown('<div class="surface"><div class="section-title">Video preview</div><div class="section-note">Your annotated video will appear here during processing.</div></div>',unsafe_allow_html=True)
         else:
@@ -252,7 +264,7 @@ def render_analysis(settings):
             preview=st.empty(); status=st.empty(); progress=st.progress(0)
             if run:
                 try:
-                    with st.spinner("Preparing local person detector…"):
+                    with st.spinner("Preparing person detector…"):
                         result=analyze_video(upload,settings,preview,progress,status)
                     st.session_state.videos_processed += 1
                     st.session_state.people_total += result["people"]
@@ -304,9 +316,9 @@ def render_evaluation():
 
 
 def render_settings():
-    page_heading("Settings", "Understand how Sentinel-Z processes video and manage this local session.")
+    page_heading("Settings", "Understand how Sentinel-Z processes video and manage this session.")
     st.markdown('<div class="section-title">Detection</div>',unsafe_allow_html=True)
-    st.write("Person detection uses OpenCV’s built-in HOG pedestrian detector. Video files are processed locally and temporary copies are deleted after each run.")
+    st.write("Person detection uses OpenCV’s built-in HOG pedestrian detector. Video files are processed by the computer or hosting service running the app; temporary copies are deleted after each run.")
     st.caption("This classical detector may miss people in crowded, distant, or low-light footage. Results are advisory and should be reviewed by a person.")
     st.markdown('<div class="section-title">Session data</div>',unsafe_allow_html=True)
     st.write(f"{st.session_state.videos_processed} videos processed · {len(st.session_state.incidents)} events · Session data is stored in memory until the app restarts.")
@@ -324,7 +336,7 @@ def main():
         if current not in pages: current="Overview"
         page=st.radio("Navigation",pages,index=pages.index(current),key="nav_page",label_visibility="collapsed")
         st.session_state.page=page
-        st.markdown("<div style='height:28px'></div><div class='eyebrow'>LOCAL SESSION</div><div style='font-size:13px;color:#6e6e73'><span class='status-dot'></span>Ready for analysis</div>",unsafe_allow_html=True)
+        st.markdown("<div style='height:28px'></div><div class='eyebrow'>THIS SESSION</div><div style='font-size:13px;color:#6e6e73'><span class='status-dot'></span>Ready for analysis</div>",unsafe_allow_html=True)
     settings={}
     if page=="Overview": render_overview()
     elif page=="Live Analysis": render_analysis(settings)
