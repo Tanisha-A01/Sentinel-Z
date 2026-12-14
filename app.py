@@ -344,9 +344,12 @@ def analyze_video(upload, settings, preview, progress, status):
         cap.release(); Path(temp_path).unlink(missing_ok=True)
         raise ValueError("The video has no readable frames.")
 
-    zone = settings["zone"]
-    zx1, zy1, zx2, zy2 = zone
-    zone_px = (int(zx1 * width / 100), int(zy1 * height / 100), int(zx2 * width / 100), int(zy2 * height / 100))
+    zone = settings.get("zone")
+    if zone is not None:
+        zx1, zy1, zx2, zy2 = zone
+        zone_px = (int(zx1 * width / 100), int(zy1 * height / 100), int(zx2 * width / 100), int(zy2 * height / 100))
+    else:
+        zone_px = None
     frame_i = 0
     people_seen = 0
     unique_tracks = set()
@@ -370,14 +373,15 @@ def analyze_video(upload, settings, preview, progress, status):
             # clip timeline from midnight rather than inventing a capture time.
             current_clock = (dt.datetime.combine(dt.date.today(), dt.time()) + dt.timedelta(seconds=now_seconds)).time()
             restricted_now = settings["hours_enabled"] and local_clock_in_range(settings["hours_start"], settings["hours_end"], current_clock)
-            x1, y1, x2, y2 = zone_px
+            x1, y1, x2, y2 = zone_px if zone_px else (0, 0, 0, 0)
             current_event_keys = set()
             logged_event_keys = set()
             for old_id, track in list(loiter_start.items()):
                 if now_seconds - track[3] > 1.5:
                     del loiter_start[old_id]
             assigned_track_ids = set()
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (225, 130, 40), 2)
+            if zone_px:
+                cv2.rectangle(frame, (x1, y1), (x2, y2), (225, 130, 40), 2)
             for x, y, w, h, conf in boxes:
                 cx, cy = x + w // 2, y + h // 2
                 available_tracks = [track_id for track_id in loiter_start if track_id not in assigned_track_ids]
@@ -391,7 +395,7 @@ def analyze_video(upload, settings, preview, progress, status):
                     loiter_start[tid] = (cx, cy, now_seconds, now_seconds)
                 unique_tracks.add(tid)
                 assigned_track_ids.add(tid)
-                inside = x1 <= cx <= x2 and y1 <= cy <= y2
+                inside = bool(zone_px and x1 <= cx <= x2 and y1 <= cy <= y2)
                 reasons = []
                 if inside:
                     reasons.append("Restricted zone entry")
@@ -407,7 +411,8 @@ def analyze_video(upload, settings, preview, progress, status):
                     shown_time = str(dt.timedelta(seconds=int(now_seconds)))
                     rgb = (195, 64, 56) if restricted_now else (210, 129, 32)
                     annotated = frame.copy()
-                    cv2.rectangle(annotated, (x1,y1), (x2,y2), (225,130,40), 2)
+                    if zone_px:
+                        cv2.rectangle(annotated, (x1,y1), (x2,y2), (225,130,40), 2)
                     cv2.rectangle(annotated, (x,y), (x+w,y+h), rgb, 2)
                     run_incidents.append({"time": shown_time, "seconds": now_seconds, "category": event_kind,
                                           "explanation": f"Person detected with {conf:.0%} confidence.", "tracking_id": f"P-{tid:03d}",
@@ -504,14 +509,19 @@ def render_analysis(settings):
                 x1=y1=x2=y2=0
             else:
                 x1,y1,x2,y2=zone
-            settings["zone"] = zone
             valid_zone = zone is not None and x1 < x2 and y1 < y2
-            run=st.button("Start analysis",type="primary",disabled=not valid_zone,use_container_width=False)
+            if not valid_zone:
+                zone = None
+                st.caption("No usable zone was received. Analysis will still run over the full frame, without a zone-entry rule.")
+            settings["zone"] = zone
+            run=st.button("Start analysis",type="primary",use_container_width=False)
             preview=st.empty(); status=st.empty(); progress=st.progress(0)
             if run:
                 try:
-                    with st.spinner("Loading the person detector and analyzing the clip…"):
+                    with st.status("Starting analysis…", expanded=True) as run_status:
+                        run_status.write("Loading the person detector. The first run may take longer while the model downloads.")
                         result=analyze_video(upload,settings,preview,progress,status)
+                        run_status.update(label="Analysis finished", state="complete", expanded=False)
                     st.session_state.videos_processed += 1
                     st.session_state.people_total += result["unique_people"]
                     st.session_state.last_fps=result["fps"]
