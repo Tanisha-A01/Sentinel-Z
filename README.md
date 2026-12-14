@@ -11,7 +11,7 @@ python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Upload an MP4, MOV, AVI, or MKV on **Overview** or **Live Analysis**. Draw the restricted zone directly on the video frame with the rectangle canvas. Rules flag restricted-zone entry, optional restricted-hours presence, and a person remaining in view beyond the configured duration. The frame limit bounds processing time. Metrics and evidence are held in the current Streamlit session; they are cleared when the app restarts.
+Upload an MP4, MOV, AVI, or MKV on **Overview** or **Live Analysis**. Draw the restricted zone directly on the video frame with the rectangle canvas. By default, frame changes inside that zone trigger a person-model check of the zone; the app also rescans it every 0.75 seconds to catch people who pause. Motion alone never counts as a person. Rules flag restricted-zone entry, optional restricted-hours presence, and a person remaining in view beyond the configured duration. The frame limit bounds processing time. Metrics and evidence are held in the current Streamlit session; they are cleared when the app restarts.
 
 ## Detection and evaluation notes
 

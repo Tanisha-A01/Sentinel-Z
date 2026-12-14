@@ -230,6 +230,38 @@ def detect_people(frame, net, threshold, detail_scan=True):
     return [detections[int(i)] for i in np.asarray(keep).reshape(-1)] if len(keep) else []
 
 
+def detect_people_in_zone(frame, net, threshold, detail_scan, zone_px):
+    """Run the person model on the selected zone and restore frame coordinates."""
+    height, width = frame.shape[:2]
+    x1, y1, x2, y2 = zone_px
+    x1, x2 = max(0, min(width, x1)), max(0, min(width, x2))
+    y1, y2 = max(0, min(height, y1)), max(0, min(height, y2))
+    if x2 <= x1 or y2 <= y1:
+        return []
+    crop = frame[y1:y2, x1:x2]
+    return [(x + x1, y + y1, w, h, score)
+            for x, y, w, h, score in detect_people(crop, net, threshold, detail_scan)]
+
+
+def zone_has_motion(previous_gray, current_gray, zone_px):
+    """Use frame-to-frame change as a cue; it never classifies an object as a person."""
+    if previous_gray is None or zone_px is None:
+        return False
+    x1, y1, x2, y2 = zone_px
+    height, width = current_gray.shape[:2]
+    x1, x2 = max(0, min(width, x1)), max(0, min(width, x2))
+    y1, y2 = max(0, min(height, y1)), max(0, min(height, y2))
+    if x2 <= x1 or y2 <= y1:
+        return False
+    before = previous_gray[y1:y2, x1:x2]
+    after = current_gray[y1:y2, x1:x2]
+    difference = cv2.absdiff(before, after)
+    _, mask = cv2.threshold(difference, 22, 255, cv2.THRESH_BINARY)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    changed_pixels = cv2.countNonZero(mask)
+    return changed_pixels >= max(24, int(mask.size * 0.0015))
+
+
 def preview_key(upload):
     data = upload.getbuffer()
     sample = bytes(data[:8192]) + bytes(data[-8192:])
@@ -378,6 +410,8 @@ def analyze_video(upload, settings, preview, progress, status):
     run_incidents = []
     loiter_start = {}
     active_event_keys = set()
+    previous_gray = None
+    last_zone_scan = None
     start_time = time.perf_counter()
     max_frames = settings["max_frames"]
     try:
@@ -387,9 +421,24 @@ def analyze_video(upload, settings, preview, progress, status):
             if not ok:
                 break
             frame_i += 1
-            boxes = detect_people(frame, detector, settings["confidence"], settings["detail_scan"])
-            people_seen += len(boxes)
             now_seconds = (frame_i - 1) / fps_src if fps_src else (frame_i - 1) / 10
+            zone_scan_skipped = False
+            if settings.get("motion_first", True) and zone_px:
+                current_gray = cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (5, 5), 0)
+                moving = zone_has_motion(previous_gray, current_gray, zone_px)
+                previous_gray = current_gray
+                # Motion starts a zone-only person-model check. A timed rescan
+                # catches people who pause or move too slowly to create motion.
+                should_scan_zone = moving or last_zone_scan is None or now_seconds - last_zone_scan >= 0.75
+                boxes = (detect_people_in_zone(frame, detector, settings["confidence"],
+                                               settings["detail_scan"], zone_px)
+                         if should_scan_zone else [])
+                zone_scan_skipped = not should_scan_zone
+                if should_scan_zone:
+                    last_zone_scan = now_seconds
+            else:
+                boxes = detect_people(frame, detector, settings["confidence"], settings["detail_scan"])
+            people_seen += len(boxes)
             # Video files rarely carry a trustworthy capture timestamp. Use the
             # clip timeline from midnight rather than inventing a capture time.
             current_clock = (dt.datetime.combine(dt.date.today(), dt.time()) + dt.timedelta(seconds=now_seconds)).time()
@@ -442,7 +491,8 @@ def analyze_video(upload, settings, preview, progress, status):
                 color = (195,64,56) if event_kind else (55,145,100)
                 cv2.rectangle(frame, (x,y), (x+w,y+h), color, 2)
                 cv2.putText(frame, f"Person {conf:.0%}", (x,max(18,y-7)), cv2.FONT_HERSHEY_SIMPLEX,.5,color,1,cv2.LINE_AA)
-            active_event_keys = current_event_keys
+            if not zone_scan_skipped:
+                active_event_keys = current_event_keys
             if frame_i % 4 == 0 or frame_i == 1:
                 preview.image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), use_container_width=True)
                 elapsed = max(.001, time.perf_counter()-start_time)
@@ -493,6 +543,8 @@ def render_analysis(settings):
         detail_scan = st.toggle("Improve small-person detection", value=True, help="Scans overlapping image crops to enlarge distant people. This takes longer per frame.")
         st.markdown("**Restricted zone**")
         st.caption("Draw one rectangle on the video frame. It saves and locks after the first drag; use Reset zone only if you want to redraw it.")
+        motion_first = st.toggle("Check movement in the zone first", value=True,
+                                 help="Movement starts a person-model check inside the zone. The app also rescans every 0.75 seconds so a person who pauses can still be detected.")
         loiter = st.number_input("Loitering duration (seconds)", min_value=1, max_value=3600, value=15, step=1)
         hours_enabled = st.toggle("Enable restricted hours", value=False)
         start=dt.time(22,0); end=dt.time(6,0)
@@ -503,7 +555,7 @@ def render_analysis(settings):
             st.caption("Schedule checks use the clip timeline, starting at 00:00:00, because uploads do not reliably include capture time.")
         max_frames = st.select_slider("Frame processing limit", options=[300, 600, 1200, 2400, 6000], value=1200, format_func=lambda x:f"{x:,} frames")
         settings={"confidence":confidence,"detail_scan":detail_scan,"loiter":loiter,"hours_enabled":hours_enabled,
-                  "hours_start":start,"hours_end":end,"max_frames":max_frames}
+                  "hours_start":start,"hours_end":end,"max_frames":max_frames,"motion_first":motion_first}
     with left:
         if st.session_state.active_upload is None:
             upload_key = f"analysis_upload_{st.session_state.analysis_upload_version}"
