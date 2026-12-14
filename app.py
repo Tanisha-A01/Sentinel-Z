@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from PIL import Image
-from streamlit_drawable_canvas import st_canvas
+from streamlit_drawable_canvas import boxes_to_drawing, st_canvas
 
 
 st.set_page_config(page_title="Sentinel-Z", page_icon="◉", layout="wide", initial_sidebar_state="expanded")
@@ -288,39 +288,60 @@ def zone_canvas(upload, frame):
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     background = Image.fromarray(cv2.resize(rgb, (display_width, display_height)))
     zone = st.session_state.zone_percent
-    initial_objects = []
+    initial_boxes = []
     if zone:
         left, top, right, bottom = zone
-        initial_objects = [{
-        "type": "rect", "left": left * display_width / 100,
-        "top": top * display_height / 100,
-        "width": (right - left) * display_width / 100,
-        "height": (bottom - top) * display_height / 100,
-        "fill": "rgba(0,113,227,0.16)", "stroke": "#0071e3",
-        "strokeWidth": 3, "scaleX": 1, "scaleY": 1,
-        "originX": "left", "originY": "top", "selectable": True,
+        initial_boxes = [{
+            "label": "Restricted zone",
+            "left": left * display_width / 100,
+            "top": top * display_height / 100,
+            "width": (right - left) * display_width / 100,
+            "height": (bottom - top) * display_height / 100,
         }]
-    initial = {"version": "7.0.0", "objects": initial_objects}
+    initial = boxes_to_drawing(
+        initial_boxes, stroke_color="#0071e3", stroke_width=3,
+        fill_color="rgba(0,113,227,0.08)",
+    )
     result = st_canvas(
-        fill_color="rgba(0,113,227,0.16)", stroke_color="#0071e3", stroke_width=3,
+        fill_color="rgba(0,113,227,0.08)", stroke_color="#0071e3", stroke_width=3,
         background_image=background, background_image_fit="stretch",
-        drawing_mode="rect", update_streamlit=True, height=display_height,
-        width=display_width, initial_drawing=initial, return_image_data=False,
+        drawing_mode="labeled_rect", label="Restricted zone", update_streamlit=True,
+        height=display_height, width=display_width, initial_drawing=initial,
+        return_image_data=False, disabled=bool(zone),
         key=f"zone_{preview_key(upload)[2]}_{st.session_state.zone_canvas_version}",
     )
-    if result.json_data:
-        rectangles = [obj for obj in result.json_data.get("objects", []) if obj.get("type") == "rect"]
-        if rectangles:
-            rect = rectangles[-1]
-            x1 = float(rect.get("left", 0))
-            y1 = float(rect.get("top", 0))
-            x2 = x1 + float(rect.get("width", 0)) * float(rect.get("scaleX", 1))
-            y2 = y1 + float(rect.get("height", 0)) * float(rect.get("scaleY", 1))
-            zone = (max(0, min(100, x1 * 100 / display_width)),
-                    max(0, min(100, y1 * 100 / display_height)),
-                    max(0, min(100, x2 * 100 / display_width)),
-                    max(0, min(100, y2 * 100 / display_height)))
+    boxes = result.boxes
+    if not boxes and result.json_data:
+        # Tolerate a plain rect if the component returns one from an older
+        # browser session or a drawing created before the labeled tool was set.
+        for obj in result.json_data.get("objects", []):
+            if str(obj.get("type", "")).lower() not in {"rect", "labeledrect"}:
+                continue
+            width_px = float(obj.get("width", 0)) * float(obj.get("scaleX", 1))
+            height_px = float(obj.get("height", 0)) * float(obj.get("scaleY", 1))
+            x = float(obj.get("left", 0))
+            y = float(obj.get("top", 0))
+            if obj.get("originX") == "center": x -= width_px / 2
+            elif obj.get("originX") == "right": x -= width_px
+            if obj.get("originY") == "center": y -= height_px / 2
+            elif obj.get("originY") == "bottom": y -= height_px
+            boxes.append({"left": x, "top": y, "width": width_px, "height": height_px})
+    if boxes:
+        # Keep exactly one user-drawn zone. The canvas is locked after this
+        # selection; Reset zone explicitly clears it for another selection.
+        box = boxes[-1]
+        x1 = float(box["left"])
+        y1 = float(box["top"])
+        x2 = x1 + float(box["width"])
+        y2 = y1 + float(box["height"])
+        zone = (max(0, min(100, x1 * 100 / display_width)),
+                max(0, min(100, y1 * 100 / display_height)),
+                max(0, min(100, x2 * 100 / display_width)),
+                max(0, min(100, y2 * 100 / display_height)))
+        if st.session_state.zone_percent is None:
             st.session_state.zone_percent = zone
+            st.session_state.zone_canvas_version += 1
+            st.rerun()
     return st.session_state.zone_percent
 
 
@@ -444,7 +465,7 @@ def render_overview():
     cols = st.columns(4, gap="medium")
     values = [("Videos processed", f"{st.session_state.videos_processed}", "This session"),
               ("Security events", f"{len(st.session_state.incidents)}", "Generated by your rules"),
-              ("Estimated people", f"{st.session_state.people_total}", "Approximate tracks this session"),
+              ("Estimated people", f"{st.session_state.last_run['unique_people'] if st.session_state.last_run else 0}", "Approximate tracks in latest run"),
               ("Processing speed", f"{st.session_state.last_fps:.1f} FPS" if st.session_state.last_fps else "—", "Most recent analysis")]
     for col, item in zip(cols, values):
         with col: metric(*item)
@@ -468,10 +489,10 @@ def render_analysis(settings):
     left, right = st.columns([1.7, 1], gap="large")
     with right:
         st.markdown('<div class="section-title">Analysis settings</div><div class="section-note">Applied to the next run.</div>', unsafe_allow_html=True)
-        confidence = st.slider("Person confidence threshold", .10, .90, .40, .05, format="%.2f", help="Higher values reduce false detections; lower values can find weaker or distant people.")
+        confidence = st.slider("Person confidence threshold", .40, .90, .45, .05, format="%.2f", help="Higher values reduce false detections; lower values can find weaker or distant people.")
         detail_scan = st.toggle("Improve small-person detection", value=True, help="Scans overlapping image crops to enlarge distant people. This takes longer per frame.")
         st.markdown("**Restricted zone**")
-        st.caption("Draw a rectangle directly on the video frame. No zone is selected until you draw one.")
+        st.caption("Draw one rectangle on the video frame. It saves and locks after the first drag; use Reset zone only if you want to redraw it.")
         loiter = st.number_input("Loitering duration (seconds)", min_value=1, max_value=3600, value=15, step=1)
         hours_enabled = st.toggle("Enable restricted hours", value=False)
         start=dt.time(22,0); end=dt.time(6,0)
@@ -499,13 +520,13 @@ def render_analysis(settings):
             try:
                 first_frame = get_preview_frame(upload)
                 zone = zone_canvas(upload, first_frame)
-                st.caption("Use the rectangle tool on the frame to mark the restricted area.")
+                st.caption("Draw one rectangle on the frame. It saves and locks after the first drag so extra boxes cannot stack on top of it.")
                 st.button("Reset zone", on_click=reset_zone)
             except (ValueError, cv2.error) as exc:
                 st.error(str(exc))
                 zone = st.session_state.zone_percent
             if zone is None:
-                st.info("Draw a restricted area on the video frame to continue.")
+                st.info("No restricted zone is saved. Analysis can still run on the full frame.")
                 x1=y1=x2=y2=0
             else:
                 x1,y1,x2,y2=zone
@@ -532,8 +553,10 @@ def render_analysis(settings):
                     st.caption(f"{result['people']:,} person boxes were detected across all frames; repeated detections of the same person are included in that diagnostic total.")
                     if result["people"] == 0:
                         st.warning("No people were detected, even after the detail scan. Very small, blurred, dark, or heavily compressed people can still be missed. Try lowering the confidence threshold, or use a clearer/larger clip.")
+                    elif not result["incidents"] and zone is None:
+                        st.info("People were detected. No zone-entry rule was applied because no restricted zone was selected.")
                     elif not result["incidents"]:
-                        st.info("People were detected, but none entered the restricted zone or triggered another configured rule.")
+                        st.info("People were detected, but none entered the selected zone or triggered another configured rule.")
                 except (ValueError, cv2.error) as exc:
                     st.error(str(exc))
                 except Exception as exc:
@@ -565,7 +588,7 @@ def render_evaluation():
         st.info("Process a video to see available runtime measurements. Precision, recall, F1, false alarms, and missed events require labeled ground truth, which is not configured.")
         return
     cols=st.columns(4)
-    for col,(label,val,help_text) in zip(cols,[("Frames processed",f"{r['frames']:,}","Frames read from the uploaded clip"),("Processing speed",f"{r['fps']:.1f} FPS","Measured end-to-end during this run"),("Estimated people",f"{st.session_state.people_total:,}","Approximate tracks this session"),("Rule events",f"{len(st.session_state.incidents):,}","Events generated by configured rules")]):
+    for col,(label,val,help_text) in zip(cols,[("Frames processed",f"{r['frames']:,}","Frames read from the uploaded clip"),("Processing speed",f"{r['fps']:.1f} FPS","Measured end-to-end during this run"),("Estimated people",f"{r['unique_people']:,}","Approximate tracks in this run"),("Rule events",f"{len(r['incidents']):,}","Events generated by this run")]):
         with col: st.metric(label,val,help=help_text)
     st.write("")
     st.markdown('<div class="section-title">Ground-truth metrics</div><div class="section-note">Quality metrics need labeled video with known people and event times.</div>',unsafe_allow_html=True)
