@@ -70,7 +70,7 @@ def init_state():
     defaults = {"incidents": [], "videos_processed": 0, "people_total": 0, "last_fps": None,
                 "last_run": None, "selected_incident": None, "latest_result": None, "active_upload": None,
                 "preview_cache_key": None, "preview_frame": None, "analysis_upload_version": 0}
-    defaults["zone_percent"] = (10.0, 10.0, 90.0, 90.0)
+    defaults["zone_percent"] = None
     defaults["zone_canvas_version"] = 0
     defaults["zone_upload_key"] = None
     for key, value in defaults.items():
@@ -101,13 +101,13 @@ def clear_selected_video():
     st.session_state.analysis_upload_version += 1
     st.session_state.preview_cache_key = None
     st.session_state.preview_frame = None
-    st.session_state.zone_percent = (10.0, 10.0, 90.0, 90.0)
+    st.session_state.zone_percent = None
     st.session_state.zone_canvas_version += 1
     st.session_state.zone_upload_key = None
 
 
 def reset_zone():
-    st.session_state.zone_percent = (10.0, 10.0, 90.0, 90.0)
+    st.session_state.zone_percent = None
     st.session_state.zone_canvas_version += 1
 
 
@@ -117,19 +117,19 @@ def local_clock_in_range(start: dt.time, end: dt.time, current: dt.time) -> bool
 
 @st.cache_resource(show_spinner=False)
 def load_person_detector():
-    """Load the CPU NanoDet COCO model; download the small ONNX file once per host."""
+    """Load the CPU YOLOX-S COCO model; download its ONNX file once per host."""
     model_dir = Path(tempfile.gettempdir()) / "sentinel-z-models"
     model_dir.mkdir(parents=True, exist_ok=True)
-    model_path = model_dir / "object_detection_nanodet_2022nov.onnx"
-    if not model_path.exists() or model_path.stat().st_size < 1_000_000:
+    model_path = model_dir / "object_detection_yolox_2022nov.onnx"
+    if not model_path.exists() or model_path.stat().st_size < 5_000_000:
         partial = model_path.with_suffix(".onnx.part")
         url = ("https://huggingface.co/opencv/opencv_zoo/resolve/main/models/"
-               "object_detection_nanodet/object_detection_nanodet_2022nov.onnx")
+               "object_detection_yolox/object_detection_yolox_2022nov.onnx")
         try:
             with urlopen(url, timeout=45) as response, partial.open("wb") as output:
                 while chunk := response.read(1024 * 1024):
                     output.write(chunk)
-            if partial.stat().st_size < 1_000_000:
+            if partial.stat().st_size < 5_000_000:
                 raise ValueError("Downloaded detector model is incomplete.")
             os.replace(partial, model_path)
         except Exception as exc:
@@ -149,79 +149,56 @@ def letterbox_rgb(frame, size=416):
     scale = min(size / width, size / height)
     new_width = max(1, int(round(width * scale)))
     new_height = max(1, int(round(height * scale)))
-    left = (size - new_width) // 2
-    top = (size - new_height) // 2
-    resized = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), (new_width, new_height), interpolation=cv2.INTER_AREA)
-    canvas = np.zeros((size, size, 3), dtype=np.uint8)
-    canvas[top:top + new_height, left:left + new_width] = resized
-    return canvas, scale, left, top
+    resized = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), (new_width, new_height), interpolation=cv2.INTER_LINEAR)
+    canvas = np.full((size, size, 3), 114, dtype=np.uint8)
+    canvas[:new_height, :new_width] = resized
+    return canvas, scale, 0, 0
 
 
 def _detect_people_single(frame, net, threshold):
-    """NanoDet COCO inference following the OpenCV Zoo output decoder."""
-    model_image, scale, pad_x, pad_y = letterbox_rgb(frame)
-    image = model_image.astype(np.float32)
-    mean = np.array([103.53, 116.28, 123.675], dtype=np.float32).reshape(1, 1, 3)
-    std = np.array([57.375, 57.12, 58.395], dtype=np.float32).reshape(1, 1, 3)
-    blob = cv2.dnn.blobFromImage((image - mean) / std)
+    """Decode OpenCV Zoo YOLOX-S output and keep confident COCO people only."""
+    input_size = 640
+    model_image, scale, _, _ = letterbox_rgb(frame, input_size)
+    blob = np.transpose(model_image.astype(np.float32), (2, 0, 1))[None, ...]
     with MODEL_INFERENCE_LOCK:
         net.setInput(blob)
-        outputs = net.forward(net.getUnconnectedOutLayersNames())
+        raw = np.asarray(net.forward(net.getUnconnectedOutLayersNames())[0]).squeeze(axis=0)
+    if raw.ndim != 2 or raw.shape[1] < 85:
+        raise RuntimeError("YOLOX returned unexpected output shapes; reload the app to refresh its model.")
 
-    strides = (8, 16, 32, 64)
-    all_boxes, all_scores, all_classes = [], [], []
-    for stride, cls_output, box_output in zip(strides, outputs[::2], outputs[1::2]):
-        cls_scores = np.asarray(cls_output).squeeze(axis=0)
-        box_logits = np.asarray(box_output).squeeze(axis=0)
-        anchors_w = 416 // stride
-        anchors_h = 416 // stride
-        xs, ys = np.meshgrid(np.arange(anchors_w) * stride + (stride - 1) / 2,
-                             np.arange(anchors_h) * stride + (stride - 1) / 2)
-        anchors = np.column_stack((xs.ravel(), ys.ravel()))
-        # Some OpenCV/ONNX combinations expose channel-first tensors. Normalize
-        # either layout before pairing class scores with anchor locations.
-        if cls_scores.ndim == 2 and cls_scores.shape[0] != len(anchors) and cls_scores.shape[1] == len(anchors):
-            cls_scores = cls_scores.T
-        if box_logits.ndim == 2 and box_logits.shape[0] == 32 and box_logits.shape[1] == len(anchors):
-            box_logits = box_logits.T
-        elif box_logits.ndim == 3 and box_logits.shape[0] == 32 and box_logits.shape[-1] == len(anchors):
-            box_logits = box_logits.transpose(1, 0, 2)
-        if len(cls_scores) != len(anchors) or box_logits.shape[0] != len(anchors) or box_logits.shape[-1] != 32:
-            raise RuntimeError("NanoDet returned unexpected output shapes; reload the app to refresh its model.")
-        if len(cls_scores) > 1000:
-            top = np.argsort(cls_scores.max(axis=1))[::-1][:1000]
-            cls_scores, box_logits, anchors = cls_scores[top], box_logits[top], anchors[top]
-        # Each anchor predicts four distances, each as an 8-bin distribution.
-        # Decode N x 32 to N x 4 (the old reshape dropped all model outputs).
-        box_logits = box_logits.reshape(-1, 8)
-        exp_logits = np.exp(box_logits - box_logits.max(axis=1, keepdims=True))
-        distances = (exp_logits / exp_logits.sum(axis=1, keepdims=True)) @ np.arange(8, dtype=np.float32)
-        distances = distances.reshape(-1, 4)
-        distances *= stride
-        x1 = np.clip(anchors[:, 0] - distances[:, 0], 0, 416)
-        y1 = np.clip(anchors[:, 1] - distances[:, 1], 0, 416)
-        x2 = np.clip(anchors[:, 0] + distances[:, 2], 0, 416)
-        y2 = np.clip(anchors[:, 1] + distances[:, 3], 0, 416)
-        boxes = np.column_stack((x1, y1, x2 - x1, y2 - y1))
-        all_boxes.extend(boxes.tolist())
-        all_scores.extend(cls_scores.max(axis=1).astype(float).tolist())
-        all_classes.extend(cls_scores.argmax(axis=1).tolist())
-    if not all_boxes:
+    grids, strides = [], []
+    for stride in (8, 16, 32):
+        grid_size = input_size // stride
+        gx, gy = np.meshgrid(np.arange(grid_size), np.arange(grid_size))
+        grids.append(np.stack((gx, gy), axis=-1).reshape(-1, 2))
+        strides.append(np.full((grid_size * grid_size, 1), stride, dtype=np.float32))
+    grid = np.concatenate(grids).astype(np.float32)
+    expanded_strides = np.concatenate(strides)
+    if len(raw) != len(grid):
+        raise RuntimeError("YOLOX returned an unexpected number of anchors; reload the app to refresh its model.")
+
+    centers = (raw[:, :2] + grid) * expanded_strides
+    sizes = np.exp(np.clip(raw[:, 2:4], -10, 10)) * expanded_strides
+    scores = raw[:, 4] * raw[:, 5]  # objectness × COCO person probability
+    eligible = scores >= threshold
+    if not np.any(eligible):
         return []
-    chosen = cv2.dnn.NMSBoxes(all_boxes, all_scores, threshold, 0.6)
+    centers, sizes, scores = centers[eligible], sizes[eligible], scores[eligible]
+    boxes = np.column_stack((centers[:, 0] - sizes[:, 0] / 2,
+                             centers[:, 1] - sizes[:, 1] / 2,
+                             sizes[:, 0], sizes[:, 1]))
+    chosen = cv2.dnn.NMSBoxes(boxes.tolist(), scores.astype(float).tolist(), threshold, 0.45)
     if len(chosen) == 0:
         return []
     detections = []
     for i in np.asarray(chosen).reshape(-1):
-        if int(all_classes[int(i)]) != 0:
-            continue
-        x, y, w, h = all_boxes[int(i)]
-        x1 = int(np.clip((x - pad_x) / scale, 0, frame.shape[1]))
-        y1 = int(np.clip((y - pad_y) / scale, 0, frame.shape[0]))
-        x2 = int(np.clip((x + w - pad_x) / scale, 0, frame.shape[1]))
-        y2 = int(np.clip((y + h - pad_y) / scale, 0, frame.shape[0]))
+        x, y, w, h = boxes[int(i)]
+        x1 = int(np.clip(x / scale, 0, frame.shape[1]))
+        y1 = int(np.clip(y / scale, 0, frame.shape[0]))
+        x2 = int(np.clip((x + w) / scale, 0, frame.shape[1]))
+        y2 = int(np.clip((y + h) / scale, 0, frame.shape[0]))
         if x2 > x1 and y2 > y1:
-            detections.append((x1, y1, x2 - x1, y2 - y1, all_scores[int(i)]))
+            detections.append((x1, y1, x2 - x1, y2 - y1, float(scores[int(i)])))
     return detections
 
 
@@ -230,7 +207,7 @@ def detect_people(frame, net, threshold, detail_scan=True):
     detections = _detect_people_single(frame, net, threshold)
     if not detail_scan or min(frame.shape[:2]) < 480:
         return detections
-    # Crowd footage often has tiny people. Cropping enlarges them before NanoDet's
+    # Crowd footage often has tiny people. Cropping enlarges them before the model's
     # fixed 416px input. The optional detail scan trades speed for recall.
     height, width = frame.shape[:2]
     mid_x, mid_y = width // 2, height // 2
@@ -249,7 +226,7 @@ def detect_people(frame, net, threshold, detail_scan=True):
         return []
     boxes = [[x, y, w, h] for x, y, w, h, _ in detections]
     scores = [float(d[4]) for d in detections]
-    keep = cv2.dnn.NMSBoxes(boxes, scores, threshold, 0.55)
+    keep = cv2.dnn.NMSBoxes(boxes, scores, threshold, 0.45)
     return [detections[int(i)] for i in np.asarray(keep).reshape(-1)] if len(keep) else []
 
 
@@ -304,15 +281,17 @@ def zone_canvas(upload, frame):
     upload_key = preview_key(upload)[2]
     if st.session_state.zone_upload_key != upload_key:
         st.session_state.zone_upload_key = upload_key
-        st.session_state.zone_percent = (10.0, 10.0, 90.0, 90.0)
+        st.session_state.zone_percent = None
         st.session_state.zone_canvas_version += 1
     display_width = max(1, min(width, 760, round(520 * width / height)))
     display_height = max(1, round(height * display_width / width))
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     background = Image.fromarray(cv2.resize(rgb, (display_width, display_height)))
     zone = st.session_state.zone_percent
-    left, top, right, bottom = zone
-    initial = {"version": "7.0.0", "objects": [{
+    initial_objects = []
+    if zone:
+        left, top, right, bottom = zone
+        initial_objects = [{
         "type": "rect", "left": left * display_width / 100,
         "top": top * display_height / 100,
         "width": (right - left) * display_width / 100,
@@ -320,7 +299,8 @@ def zone_canvas(upload, frame):
         "fill": "rgba(0,113,227,0.16)", "stroke": "#0071e3",
         "strokeWidth": 3, "scaleX": 1, "scaleY": 1,
         "originX": "left", "originY": "top", "selectable": True,
-    }]}
+        }]
+    initial = {"version": "7.0.0", "objects": initial_objects}
     result = st_canvas(
         fill_color="rgba(0,113,227,0.16)", stroke_color="#0071e3", stroke_width=3,
         background_image=background, background_image_fit="stretch",
@@ -369,6 +349,8 @@ def analyze_video(upload, settings, preview, progress, status):
     zone_px = (int(zx1 * width / 100), int(zy1 * height / 100), int(zx2 * width / 100), int(zy2 * height / 100))
     frame_i = 0
     people_seen = 0
+    unique_tracks = set()
+    next_track_id = 0
     run_incidents = []
     loiter_start = {}
     active_event_keys = set()
@@ -404,8 +386,10 @@ def analyze_video(upload, settings, preview, progress, status):
                     tid = track_key
                     loiter_start[tid] = (int(.7*loiter_start[tid][0]+.3*cx), int(.7*loiter_start[tid][1]+.3*cy), loiter_start[tid][2], now_seconds)
                 else:
-                    tid = max(loiter_start.keys(), default=0) + 1
+                    next_track_id += 1
+                    tid = next_track_id
                     loiter_start[tid] = (cx, cy, now_seconds, now_seconds)
+                unique_tracks.add(tid)
                 assigned_track_ids.add(tid)
                 inside = x1 <= cx <= x2 and y1 <= cy <= y2
                 reasons = []
@@ -443,7 +427,7 @@ def analyze_video(upload, settings, preview, progress, status):
         elapsed = max(.001, time.perf_counter()-start_time)
         final_fps = frame_i / elapsed
         progress.progress(1.0)
-        return {"incidents": run_incidents, "people": people_seen, "frames": frame_i, "fps": final_fps,
+        return {"incidents": run_incidents, "people": people_seen, "unique_people": len(unique_tracks), "frames": frame_i, "fps": final_fps,
                 "duration": duration, "source_fps": fps_src, "width": width, "height": height}
     finally:
         cap.release()
@@ -455,7 +439,7 @@ def render_overview():
     cols = st.columns(4, gap="medium")
     values = [("Videos processed", f"{st.session_state.videos_processed}", "This session"),
               ("Security events", f"{len(st.session_state.incidents)}", "Generated by your rules"),
-              ("People detected", f"{st.session_state.people_total}", "Detection instances"),
+              ("Estimated people", f"{st.session_state.people_total}", "Approximate tracks this session"),
               ("Processing speed", f"{st.session_state.last_fps:.1f} FPS" if st.session_state.last_fps else "—", "Most recent analysis")]
     for col, item in zip(cols, values):
         with col: metric(*item)
@@ -479,10 +463,10 @@ def render_analysis(settings):
     left, right = st.columns([1.7, 1], gap="large")
     with right:
         st.markdown('<div class="section-title">Analysis settings</div><div class="section-note">Applied to the next run.</div>', unsafe_allow_html=True)
-        confidence = st.slider("Person confidence threshold", .05, .90, .15, .05, format="%.2f", help="Lower values can find small or unclear people, but may add false detections.")
+        confidence = st.slider("Person confidence threshold", .10, .90, .40, .05, format="%.2f", help="Higher values reduce false detections; lower values can find weaker or distant people.")
         detail_scan = st.toggle("Improve small-person detection", value=True, help="Scans overlapping image crops to enlarge distant people. This takes longer per frame.")
         st.markdown("**Restricted zone**")
-        st.caption("Draw the zone directly on the video frame. Drag its corners or draw a new rectangle.")
+        st.caption("Draw a rectangle directly on the video frame. No zone is selected until you draw one.")
         loiter = st.number_input("Loitering duration (seconds)", min_value=1, max_value=3600, value=15, step=1)
         hours_enabled = st.toggle("Enable restricted hours", value=False)
         start=dt.time(22,0); end=dt.time(6,0)
@@ -510,16 +494,18 @@ def render_analysis(settings):
             try:
                 first_frame = get_preview_frame(upload)
                 zone = zone_canvas(upload, first_frame)
-                st.caption("Drag on the frame to draw the restricted area. Drag the blue rectangle or its corners to adjust it.")
+                st.caption("Use the rectangle tool on the frame to mark the restricted area.")
                 st.button("Reset zone", on_click=reset_zone)
             except (ValueError, cv2.error) as exc:
                 st.error(str(exc))
                 zone = st.session_state.zone_percent
-            x1,y1,x2,y2=zone
+            if zone is None:
+                st.info("Draw a restricted area on the video frame to continue.")
+                x1=y1=x2=y2=0
+            else:
+                x1,y1,x2,y2=zone
             settings["zone"] = zone
-            valid_zone = x1 < x2 and y1 < y2
-            if not valid_zone:
-                st.error("Draw a rectangle with some width and height before starting analysis.")
+            valid_zone = zone is not None and x1 < x2 and y1 < y2
             run=st.button("Start analysis",type="primary",disabled=not valid_zone,use_container_width=False)
             preview=st.empty(); status=st.empty(); progress=st.progress(0)
             if run:
@@ -527,12 +513,13 @@ def render_analysis(settings):
                     with st.spinner("Loading the person detector and analyzing the clip…"):
                         result=analyze_video(upload,settings,preview,progress,status)
                     st.session_state.videos_processed += 1
-                    st.session_state.people_total += result["people"]
+                    st.session_state.people_total += result["unique_people"]
                     st.session_state.last_fps=result["fps"]
                     st.session_state.last_run=result
                     st.session_state.incidents.extend(result["incidents"])
                     st.session_state.latest_result=result
-                    st.success(f"Analysis complete · {result['frames']:,} frames · {result['people']} person detections · {len(result['incidents'])} security events · {result['fps']:.1f} FPS")
+                    st.success(f"Analysis complete · {result['frames']:,} frames · about {result['unique_people']} tracked people · {len(result['incidents'])} security events · {result['fps']:.1f} FPS")
+                    st.caption(f"{result['people']:,} person boxes were detected across all frames; repeated detections of the same person are included in that diagnostic total.")
                     if result["people"] == 0:
                         st.warning("No people were detected, even after the detail scan. Very small, blurred, dark, or heavily compressed people can still be missed. Try lowering the confidence threshold, or use a clearer/larger clip.")
                     elif not result["incidents"]:
@@ -568,7 +555,7 @@ def render_evaluation():
         st.info("Process a video to see available runtime measurements. Precision, recall, F1, false alarms, and missed events require labeled ground truth, which is not configured.")
         return
     cols=st.columns(4)
-    for col,(label,val,help_text) in zip(cols,[("Frames processed",f"{r['frames']:,}","Frames read from the uploaded clip"),("Processing speed",f"{r['fps']:.1f} FPS","Measured end-to-end during this run"),("Person detections",f"{st.session_state.people_total:,}","Detection instances across this session"),("Rule events",f"{len(st.session_state.incidents):,}","Events generated by configured rules")]):
+    for col,(label,val,help_text) in zip(cols,[("Frames processed",f"{r['frames']:,}","Frames read from the uploaded clip"),("Processing speed",f"{r['fps']:.1f} FPS","Measured end-to-end during this run"),("Estimated people",f"{st.session_state.people_total:,}","Approximate tracks this session"),("Rule events",f"{len(st.session_state.incidents):,}","Events generated by configured rules")]):
         with col: st.metric(label,val,help=help_text)
     st.write("")
     st.markdown('<div class="section-title">Ground-truth metrics</div><div class="section-note">Quality metrics need labeled video with known people and event times.</div>',unsafe_allow_html=True)
@@ -580,8 +567,8 @@ def render_evaluation():
 def render_settings():
     page_heading("Settings", "Understand how Sentinel-Z processes video and manage this session.")
     st.markdown('<div class="section-title">Detection</div>',unsafe_allow_html=True)
-    st.write("Person detection uses OpenCV DNN with the lightweight NanoDet model trained on COCO. The model downloads from OpenCV Zoo the first time the app starts. Video files are processed by the computer or hosting service running the app; temporary copies are deleted after each run.")
-    st.caption("Small or obscured people and unusual camera angles can still be missed. Results are advisory and should be reviewed by a person.")
+    st.write("Person detection uses OpenCV DNN with the YOLOX-S model trained on COCO. The model downloads from OpenCV Zoo the first time the app starts. Video files are processed by the computer or hosting service running the app; temporary copies are deleted after each run.")
+    st.caption("The app filters by person class, confidence, and overlapping boxes. Small or obscured people and unusual camera angles can still be missed; detections and track counts are estimates and should be reviewed.")
     st.markdown('<div class="section-title">Session data</div>',unsafe_allow_html=True)
     st.write(f"{st.session_state.videos_processed} videos processed · {len(st.session_state.incidents)} events · Session data is stored in memory until the app restarts.")
     if st.button("Clear session history"):

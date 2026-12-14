@@ -1,6 +1,6 @@
 # Sentinel-Z
 
-A Streamlit video analysis MVP. It uses OpenCV DNN with the lightweight NanoDet model trained on COCO, draws person and restricted-zone overlays, and records events when a detection intersects configured rules. When run locally, processing happens on your computer; when deployed to Streamlit Community Cloud, uploaded clips are processed by the hosted app.
+A Streamlit video analysis MVP. It uses OpenCV DNN with the YOLOX-S model trained on COCO, filters results to the person class, draws detections and restricted-zone overlays, and records events when a detection intersects configured rules. When run locally, processing happens on your computer; when deployed to Streamlit Community Cloud, uploaded clips are processed by the hosted app.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ Upload an MP4, MOV, AVI, or MKV on **Overview** or **Live Analysis**. Draw the r
 
 ## Detection and evaluation notes
 
-The app downloads the NanoDet ONNX model from OpenCV Zoo on the first analysis; the model is about 4 MB and is cached on the app host. The optional small-person detail scan runs the full frame and four overlapping crops to make distant people larger for detection. It can improve recall in wide CCTV scenes, at the cost of slower analysis. Blurred, obscured, extremely small, or unusual-angle people can still be missed; no detector can guarantee recognition in every poor-quality video. The tracker uses nearby box centers as approximate IDs; those IDs are not reliable identities. Review detections before acting on them. Model and implementation attribution: [OpenCV Zoo NanoDet](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_nanodet), Apache-2.0.
+The app downloads the YOLOX-S ONNX model from OpenCV Zoo on the first analysis and caches it on the app host. The optional small-person detail scan runs the full frame and four overlapping crops to enlarge distant people. It can improve recall in wide CCTV scenes, at the cost of slower analysis. The default person confidence threshold is higher to reduce false positives; lower it if the clip is difficult, understanding this can also admit false detections. Blurred, obscured, extremely small, or unusual-angle people can still be missed. The displayed people count is an approximate count of short-lived tracks, not a verified identity count. Review detections before acting on them. Model and implementation attribution: [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox), Apache-2.0.
 
 The uploaded file is written to a temporary file for OpenCV and deleted at the end of the run. In a cloud deployment, the file is processed by that hosting service, so use only footage you are allowed to upload. Precision, recall, F1, false alarms, and missed events are intentionally omitted until labeled ground-truth data is available. The UI does not claim those metrics without a matching evaluation dataset.
 
