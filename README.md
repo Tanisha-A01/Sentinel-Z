@@ -1,6 +1,6 @@
 # Sentinel-Z
 
-A Streamlit video analysis MVP. It uses OpenCV's built-in HOG pedestrian detector, draws person and restricted-zone overlays, and records events when a detection intersects configured rules. When run locally, processing happens on your computer; when deployed to Streamlit Community Cloud, uploaded clips are processed by the hosted app.
+A Streamlit video analysis MVP. It uses OpenCV DNN with the lightweight NanoDet model trained on COCO, draws person and restricted-zone overlays, and records events when a detection intersects configured rules. When run locally, processing happens on your computer; when deployed to Streamlit Community Cloud, uploaded clips are processed by the hosted app.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ Upload an MP4, MOV, AVI, or MKV on **Overview** or **Live Analysis**. Set the re
 
 ## Detection and evaluation notes
 
-The built-in HOG detector does not require downloaded model weights. It is a lightweight classical pedestrian detector and can miss people in crowded, distant, or low-light footage. The current tracker uses nearby box centers as approximate IDs; those IDs are not reliable identities. Review detected events before acting on them.
+The app downloads the NanoDet ONNX model from OpenCV Zoo on the first analysis; the model is about 4 MB and is cached on the app host. This model supports multiple COCO person detections in a frame and is more suitable for CCTV than the initial detector, but small, obscured, or unusual-angle people can still be missed. The tracker uses nearby box centers as approximate IDs; those IDs are not reliable identities. Review detections before acting on them. Model and implementation attribution: [OpenCV Zoo NanoDet](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_nanodet), Apache-2.0.
 
 The uploaded file is written to a temporary file for OpenCV and deleted at the end of the run. In a cloud deployment, the file is processed by that hosting service, so use only footage you are allowed to upload. Precision, recall, F1, false alarms, and missed events are intentionally omitted until labeled ground-truth data is available. The UI does not claim those metrics without a matching evaluation dataset.
 

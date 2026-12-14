@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import os
 import tempfile
+import threading
 import time
+from urllib.request import urlopen
 from pathlib import Path
 
 import cv2
@@ -13,6 +17,7 @@ from PIL import Image
 
 
 st.set_page_config(page_title="Sentinel-Z", page_icon="◉", layout="wide", initial_sidebar_state="expanded")
+MODEL_INFERENCE_LOCK = threading.Lock()
 
 CSS = """
 <style>
@@ -62,7 +67,8 @@ st.markdown(CSS, unsafe_allow_html=True)
 
 def init_state():
     defaults = {"incidents": [], "videos_processed": 0, "people_total": 0, "last_fps": None,
-                "last_run": None, "selected_incident": None, "latest_result": None, "active_upload": None}
+                "last_run": None, "selected_incident": None, "latest_result": None, "active_upload": None,
+                "preview_cache_key": None, "preview_frame": None, "analysis_upload_version": 0}
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
@@ -86,18 +92,154 @@ def go_to_live_analysis():
     st.session_state.nav_page = "Live Analysis"
 
 
+def clear_selected_video():
+    st.session_state.active_upload = None
+    st.session_state.analysis_upload_version += 1
+    st.session_state.preview_cache_key = None
+    st.session_state.preview_frame = None
+
+
 def local_clock_in_range(start: dt.time, end: dt.time, current: dt.time) -> bool:
     return start <= current <= end if start <= end else current >= start or current <= end
 
 
-def detect_people(frame, hog, threshold):
-    rects, weights = hog.detectMultiScale(frame, winStride=(8, 8), padding=(8, 8), scale=1.05)
-    found = []
-    for (x, y, w, h), score in zip(rects, weights):
-        detector_score = float(score)
-        if detector_score >= threshold:
-            found.append((int(x), int(y), int(w), int(h), detector_score))
-    return found
+@st.cache_resource(show_spinner=False)
+def load_person_detector():
+    """Load the CPU NanoDet COCO model; download the small ONNX file once per host."""
+    model_dir = Path(tempfile.gettempdir()) / "sentinel-z-models"
+    model_dir.mkdir(parents=True, exist_ok=True)
+    model_path = model_dir / "object_detection_nanodet_2022nov.onnx"
+    if not model_path.exists() or model_path.stat().st_size < 1_000_000:
+        partial = model_path.with_suffix(".onnx.part")
+        url = ("https://huggingface.co/opencv/opencv_zoo/resolve/main/models/"
+               "object_detection_nanodet/object_detection_nanodet_2022nov.onnx")
+        try:
+            with urlopen(url, timeout=45) as response, partial.open("wb") as output:
+                while chunk := response.read(1024 * 1024):
+                    output.write(chunk)
+            if partial.stat().st_size < 1_000_000:
+                raise ValueError("Downloaded detector model is incomplete.")
+            os.replace(partial, model_path)
+        except Exception as exc:
+            partial.unlink(missing_ok=True)
+            raise RuntimeError("The person detector could not be downloaded. Check the app host's internet access, then reload and try again.") from exc
+    try:
+        net = cv2.dnn.readNetFromONNX(str(model_path))
+        net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
+        net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
+        return net
+    except cv2.error as exc:
+        raise RuntimeError("The person detector model could not be loaded. Reload the app to retry the download.") from exc
+
+
+def letterbox_rgb(frame, size=416):
+    height, width = frame.shape[:2]
+    scale = min(size / width, size / height)
+    new_width = max(1, int(round(width * scale)))
+    new_height = max(1, int(round(height * scale)))
+    left = (size - new_width) // 2
+    top = (size - new_height) // 2
+    resized = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), (new_width, new_height), interpolation=cv2.INTER_AREA)
+    canvas = np.zeros((size, size, 3), dtype=np.uint8)
+    canvas[top:top + new_height, left:left + new_width] = resized
+    return canvas, scale, left, top
+
+
+def detect_people(frame, net, threshold):
+    """Run NanoDet on a frame, then retain COCO class 0 (person) boxes."""
+    model_image, scale, pad_x, pad_y = letterbox_rgb(frame)
+    image = model_image.astype(np.float32)
+    mean = np.array([103.53, 116.28, 123.675], dtype=np.float32).reshape(1, 1, 3)
+    std = np.array([57.375, 57.12, 58.395], dtype=np.float32).reshape(1, 1, 3)
+    blob = cv2.dnn.blobFromImage((image - mean) / std)
+    with MODEL_INFERENCE_LOCK:
+        net.setInput(blob)
+        outputs = net.forward(net.getUnconnectedOutLayersNames())
+
+    strides = (8, 16, 32, 64)
+    candidates, scores = [], []
+    for stride, cls_output, box_output in zip(strides, outputs[::2], outputs[1::2]):
+        cls_scores = np.asarray(cls_output).squeeze(axis=0)
+        box_logits = np.asarray(box_output).squeeze(axis=0).reshape(-1, 8)
+        anchors_w = 416 // stride
+        anchors_h = 416 // stride
+        xs, ys = np.meshgrid(np.arange(anchors_w) * stride + (stride - 1) / 2,
+                             np.arange(anchors_h) * stride + (stride - 1) / 2)
+        anchors = np.column_stack((xs.ravel(), ys.ravel()))
+        if len(cls_scores) != len(anchors) or len(box_logits) != len(anchors):
+            continue
+        if len(cls_scores) > 1000:
+            top = np.argsort(cls_scores.max(axis=1))[-1000:]
+            cls_scores, box_logits, anchors = cls_scores[top], box_logits[top], anchors[top]
+        exp_logits = np.exp(box_logits - box_logits.max(axis=1, keepdims=True))
+        distances = (exp_logits / exp_logits.sum(axis=1, keepdims=True)) @ np.arange(8, dtype=np.float32)
+        distances *= stride
+        person_scores = cls_scores[:, 0]
+        keep = person_scores >= threshold
+        if not np.any(keep):
+            continue
+        a = anchors[keep]
+        d = distances[keep]
+        xyxy = np.column_stack((a[:, 0] - d[:, 0], a[:, 1] - d[:, 1],
+                                a[:, 0] + d[:, 2], a[:, 1] + d[:, 3]))
+        xyxy[:, [0, 2]] = np.clip((xyxy[:, [0, 2]] - pad_x) / scale, 0, frame.shape[1])
+        xyxy[:, [1, 3]] = np.clip((xyxy[:, [1, 3]] - pad_y) / scale, 0, frame.shape[0])
+        candidates.extend(xyxy.tolist())
+        scores.extend(person_scores[keep].astype(float).tolist())
+    if not candidates:
+        return []
+    boxes = [[int(x1), int(y1), max(1, int(x2 - x1)), max(1, int(y2 - y1))]
+             for x1, y1, x2, y2 in candidates]
+    chosen = cv2.dnn.NMSBoxes(boxes, scores, threshold, 0.6)
+    if len(chosen) == 0:
+        return []
+    return [(boxes[int(i)][0], boxes[int(i)][1], boxes[int(i)][2], boxes[int(i)][3], scores[int(i)])
+            for i in np.asarray(chosen).reshape(-1)]
+
+
+def preview_key(upload):
+    data = upload.getbuffer()
+    sample = bytes(data[:8192]) + bytes(data[-8192:])
+    return (upload.name, upload.size, hashlib.sha256(sample).hexdigest())
+
+
+def get_preview_frame(upload):
+    key = preview_key(upload)
+    if st.session_state.get("preview_cache_key") == key and st.session_state.get("preview_frame") is not None:
+        return st.session_state.preview_frame
+    suffix = Path(upload.name).suffix or ".mp4"
+    temp_path = None
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
+        temp_file.write(upload.getbuffer())
+        temp_path = temp_file.name
+    cap = cv2.VideoCapture(temp_path)
+    ok, frame = False, None
+    try:
+        ok, frame = cap.read()
+    finally:
+        cap.release()
+        Path(temp_path).unlink(missing_ok=True)
+    if not ok:
+        raise ValueError("The first video frame could not be read. Try exporting the clip as MP4 (H.264) and uploading it again.")
+    st.session_state.preview_cache_key = key
+    st.session_state.preview_frame = frame
+    return frame
+
+
+def draw_zone_preview(frame, zone):
+    x1, y1, x2, y2 = zone
+    height, width = frame.shape[:2]
+    x1, x2 = int(x1 * width / 100), int(x2 * width / 100)
+    y1, y2 = int(y1 * height / 100), int(y2 * height / 100)
+    shown = frame.copy()
+    if x1 < x2 and y1 < y2:
+        tint = shown.copy()
+        cv2.rectangle(tint, (x1, y1), (x2, y2), (25, 145, 235), -1)
+        cv2.addWeighted(tint, 0.15, shown, 0.85, 0, shown)
+        cv2.rectangle(shown, (x1, y1), (x2, y2), (25, 145, 235), 3)
+        cv2.putText(shown, "RESTRICTED ZONE", (x1 + 8, max(24, y1 + 24)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (25, 145, 235), 2, cv2.LINE_AA)
+    return cv2.cvtColor(shown, cv2.COLOR_BGR2RGB)
 
 
 def analyze_video(upload, settings, preview, progress, status):
@@ -120,8 +262,6 @@ def analyze_video(upload, settings, preview, progress, status):
         cap.release(); Path(temp_path).unlink(missing_ok=True)
         raise ValueError("The video has no readable frames.")
 
-    hog = cv2.HOGDescriptor()
-    hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
     zone = settings["zone"]
     zx1, zy1, zx2, zy2 = zone
     zone_px = (int(zx1 * width / 100), int(zy1 * height / 100), int(zx2 * width / 100), int(zy2 * height / 100))
@@ -133,12 +273,13 @@ def analyze_video(upload, settings, preview, progress, status):
     start_time = time.perf_counter()
     max_frames = settings["max_frames"]
     try:
+        detector = load_person_detector()
         while frame_i < max_frames:
             ok, frame = cap.read()
             if not ok:
                 break
             frame_i += 1
-            boxes = detect_people(frame, hog, settings["score_threshold"])
+            boxes = detect_people(frame, detector, settings["confidence"])
             people_seen += len(boxes)
             now_seconds = (frame_i - 1) / fps_src if fps_src else (frame_i - 1) / 10
             # Video files rarely carry a trustworthy capture timestamp. Use the
@@ -148,16 +289,22 @@ def analyze_video(upload, settings, preview, progress, status):
             x1, y1, x2, y2 = zone_px
             current_event_keys = set()
             logged_event_keys = set()
+            for old_id, track in list(loiter_start.items()):
+                if now_seconds - track[3] > 1.5:
+                    del loiter_start[old_id]
+            assigned_track_ids = set()
             cv2.rectangle(frame, (x1, y1), (x2, y2), (225, 130, 40), 2)
             for x, y, w, h, conf in boxes:
                 cx, cy = x + w // 2, y + h // 2
-                track_key = min(range(len(loiter_start)), key=lambda k: abs(loiter_start[k][0]-cx)+abs(loiter_start[k][1]-cy), default=-1)
+                available_tracks = [track_id for track_id in loiter_start if track_id not in assigned_track_ids]
+                track_key = min(available_tracks, key=lambda k: abs(loiter_start[k][0]-cx)+abs(loiter_start[k][1]-cy), default=-1)
                 if track_key >= 0 and abs(loiter_start[track_key][0]-cx) < 90 and abs(loiter_start[track_key][1]-cy) < 120:
                     tid = track_key
-                    loiter_start[tid] = (int(.7*loiter_start[tid][0]+.3*cx), int(.7*loiter_start[tid][1]+.3*cy), loiter_start[tid][2])
+                    loiter_start[tid] = (int(.7*loiter_start[tid][0]+.3*cx), int(.7*loiter_start[tid][1]+.3*cy), loiter_start[tid][2], now_seconds)
                 else:
                     tid = max(loiter_start.keys(), default=0) + 1
-                    loiter_start[tid] = (cx, cy, now_seconds)
+                    loiter_start[tid] = (cx, cy, now_seconds, now_seconds)
+                assigned_track_ids.add(tid)
                 inside = x1 <= cx <= x2 and y1 <= cy <= y2
                 reasons = []
                 if inside:
@@ -177,12 +324,12 @@ def analyze_video(upload, settings, preview, progress, status):
                     cv2.rectangle(annotated, (x1,y1), (x2,y2), (225,130,40), 2)
                     cv2.rectangle(annotated, (x,y), (x+w,y+h), rgb, 2)
                     run_incidents.append({"time": shown_time, "seconds": now_seconds, "category": event_kind,
-                                          "explanation": f"Person detection score {conf:.2f}.", "tracking_id": f"P-{tid:03d}",
+                                          "explanation": f"Person detected with {conf:.0%} confidence.", "tracking_id": f"P-{tid:03d}",
                                           "status": "New", "evidence": Image.fromarray(cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB))})
                     logged_event_keys.add(event_key)
                 color = (195,64,56) if event_kind else (55,145,100)
                 cv2.rectangle(frame, (x,y), (x+w,y+h), color, 2)
-                cv2.putText(frame, f"Person · score {conf:.2f}", (x,max(18,y-7)), cv2.FONT_HERSHEY_SIMPLEX,.5,color,1,cv2.LINE_AA)
+                cv2.putText(frame, f"Person {conf:.0%}", (x,max(18,y-7)), cv2.FONT_HERSHEY_SIMPLEX,.5,color,1,cv2.LINE_AA)
             active_event_keys = current_event_keys
             if frame_i % 4 == 0 or frame_i == 1:
                 preview.image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), use_container_width=True)
@@ -214,6 +361,7 @@ def render_overview():
     st.markdown('<div class="section-title">Start with a video</div><div class="section-note">Choose a clip to analyze against your current rules.</div>', unsafe_allow_html=True)
     upload = st.file_uploader("Choose a video", type=["mp4", "mov", "avi", "mkv"], key="overview_upload", label_visibility="collapsed")
     if upload:
+        st.session_state.active_upload = upload
         st.caption(f"Ready to analyze · {upload.name} · {upload.size / 1_000_000:.1f} MB")
         st.button("Open live analysis", type="primary", on_click=go_to_live_analysis)
     if st.session_state.last_run:
@@ -229,14 +377,14 @@ def render_analysis(settings):
     left, right = st.columns([1.7, 1], gap="large")
     with right:
         st.markdown('<div class="section-title">Analysis settings</div><div class="section-note">Applied to the next run.</div>', unsafe_allow_html=True)
-        score_threshold = st.slider("Detection score threshold", .10, .90, .35, .05, format="%.2f", help="HOG detector scores are not probabilities. Higher values keep stronger detections.")
+        confidence = st.slider("Person confidence threshold", .10, .90, .25, .05, format="%.2f", help="Lower values find more people but can add false detections.")
         st.markdown("**Restricted zone**")
-        st.caption("Set the zone as percentages of the video frame.")
+        st.caption("Set the zone as percentages of the frame. A rule triggers when a detected person’s box center enters the shaded area.")
         a,b=st.columns(2)
         with a: x1=st.number_input("Left",0,99,10,key="zx1")
         with b: y1=st.number_input("Top",0,99,10,key="zy1")
         c,d=st.columns(2)
-        with c: x2=st.number_input("Right",1,100,45,key="zx2")
+        with c: x2=st.number_input("Right",1,100,90,key="zx2")
         with d: y2=st.number_input("Bottom",1,100,90,key="zy2")
         loiter = st.number_input("Loitering duration (seconds)", min_value=1, max_value=3600, value=15, step=1)
         hours_enabled = st.toggle("Enable restricted hours", value=False)
@@ -247,24 +395,35 @@ def render_analysis(settings):
             with bb: end=st.time_input("Until",value=dt.time(6,0))
             st.caption("Schedule checks use the clip timeline, starting at 00:00:00, because uploads do not reliably include capture time.")
         max_frames = st.select_slider("Frame processing limit", options=[300, 600, 1200, 2400, 6000], value=1200, format_func=lambda x:f"{x:,} frames")
-        settings={"score_threshold":score_threshold,"zone":(x1,y1,x2,y2),"loiter":loiter,"hours_enabled":hours_enabled,
+        settings={"confidence":confidence,"zone":(x1,y1,x2,y2),"loiter":loiter,"hours_enabled":hours_enabled,
                   "hours_start":start,"hours_end":end,"max_frames":max_frames}
     with left:
-        uploaded=st.file_uploader("Choose video",type=["mp4","mov","avi","mkv"], key="analysis_upload", label_visibility="collapsed")
-        if uploaded is not None:
-            st.session_state.active_upload=uploaded
-        upload=uploaded or st.session_state.active_upload
-        if not upload:
+        if st.session_state.active_upload is None:
+            upload_key = f"analysis_upload_{st.session_state.analysis_upload_version}"
+            uploaded=st.file_uploader("Choose video",type=["mp4","mov","avi","mkv"], key=upload_key, label_visibility="collapsed")
+            if uploaded is not None:
+                st.session_state.active_upload=uploaded
+        upload=st.session_state.active_upload
+        if upload is None:
             st.markdown('<div class="surface"><div class="section-title">Video preview</div><div class="section-note">Your annotated video will appear here during processing.</div></div>',unsafe_allow_html=True)
         else:
-            st.caption(f"{upload.name} · {upload.size / 1_000_000:.1f} MB")
+            name_col, change_col = st.columns([4, 1])
+            with name_col: st.caption(f"Selected video · {upload.name} · {upload.size / 1_000_000:.1f} MB")
+            with change_col: st.button("Change video", on_click=clear_selected_video)
+            try:
+                first_frame = get_preview_frame(upload)
+                st.image(draw_zone_preview(first_frame, (x1,y1,x2,y2)),
+                         caption="Video preview · blue shaded area is the restricted zone. Adjust the coordinates to move it.",
+                         use_container_width=True)
+            except (ValueError, cv2.error) as exc:
+                st.error(str(exc))
             if x1 >= x2 or y1 >= y2:
                 st.error("Zone boundaries are invalid. Right must be greater than left, and bottom greater than top.")
             run=st.button("Start analysis",type="primary",disabled=(x1>=x2 or y1>=y2),use_container_width=False)
             preview=st.empty(); status=st.empty(); progress=st.progress(0)
             if run:
                 try:
-                    with st.spinner("Preparing person detector…"):
+                    with st.spinner("Loading the person detector and analyzing the clip…"):
                         result=analyze_video(upload,settings,preview,progress,status)
                     st.session_state.videos_processed += 1
                     st.session_state.people_total += result["people"]
@@ -273,8 +432,10 @@ def render_analysis(settings):
                     st.session_state.incidents.extend(result["incidents"])
                     st.session_state.latest_result=result
                     st.success(f"Analysis complete · {result['frames']:,} frames · {result['people']} person detections · {len(result['incidents'])} security events · {result['fps']:.1f} FPS")
-                    if not result["incidents"]:
-                        st.info("No configured security rules were triggered in this clip.")
+                    if result["people"] == 0:
+                        st.warning("No people were detected. Try a clearer clip or lower the confidence threshold. High-angle and low-resolution footage can still be difficult for the model.")
+                    elif not result["incidents"]:
+                        st.info("People were detected, but none entered the restricted zone or triggered another configured rule.")
                 except (ValueError, cv2.error) as exc:
                     st.error(str(exc))
                 except Exception as exc:
@@ -318,8 +479,8 @@ def render_evaluation():
 def render_settings():
     page_heading("Settings", "Understand how Sentinel-Z processes video and manage this session.")
     st.markdown('<div class="section-title">Detection</div>',unsafe_allow_html=True)
-    st.write("Person detection uses OpenCV’s built-in HOG pedestrian detector. Video files are processed by the computer or hosting service running the app; temporary copies are deleted after each run.")
-    st.caption("This classical detector may miss people in crowded, distant, or low-light footage. Results are advisory and should be reviewed by a person.")
+    st.write("Person detection uses OpenCV DNN with the lightweight NanoDet model trained on COCO. The model downloads from OpenCV Zoo the first time the app starts. Video files are processed by the computer or hosting service running the app; temporary copies are deleted after each run.")
+    st.caption("Small or obscured people and unusual camera angles can still be missed. Results are advisory and should be reviewed by a person.")
     st.markdown('<div class="section-title">Session data</div>',unsafe_allow_html=True)
     st.write(f"{st.session_state.videos_processed} videos processed · {len(st.session_state.incidents)} events · Session data is stored in memory until the app restarts.")
     if st.button("Clear session history"):
