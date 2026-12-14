@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from PIL import Image
+from streamlit_drawable_canvas import st_canvas
 
 
 st.set_page_config(page_title="Sentinel-Z", page_icon="◉", layout="wide", initial_sidebar_state="expanded")
@@ -69,6 +70,9 @@ def init_state():
     defaults = {"incidents": [], "videos_processed": 0, "people_total": 0, "last_fps": None,
                 "last_run": None, "selected_incident": None, "latest_result": None, "active_upload": None,
                 "preview_cache_key": None, "preview_frame": None, "analysis_upload_version": 0}
+    defaults["zone_percent"] = (10.0, 10.0, 90.0, 90.0)
+    defaults["zone_canvas_version"] = 0
+    defaults["zone_upload_key"] = None
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
@@ -97,6 +101,14 @@ def clear_selected_video():
     st.session_state.analysis_upload_version += 1
     st.session_state.preview_cache_key = None
     st.session_state.preview_frame = None
+    st.session_state.zone_percent = (10.0, 10.0, 90.0, 90.0)
+    st.session_state.zone_canvas_version += 1
+    st.session_state.zone_upload_key = None
+
+
+def reset_zone():
+    st.session_state.zone_percent = (10.0, 10.0, 90.0, 90.0)
+    st.session_state.zone_canvas_version += 1
 
 
 def local_clock_in_range(start: dt.time, end: dt.time, current: dt.time) -> bool:
@@ -145,8 +157,8 @@ def letterbox_rgb(frame, size=416):
     return canvas, scale, left, top
 
 
-def detect_people(frame, net, threshold):
-    """Run NanoDet on a frame, then retain COCO class 0 (person) boxes."""
+def _detect_people_single(frame, net, threshold):
+    """NanoDet COCO inference following the OpenCV Zoo output decoder."""
     model_image, scale, pad_x, pad_y = letterbox_rgb(frame)
     image = model_image.astype(np.float32)
     mean = np.array([103.53, 116.28, 123.675], dtype=np.float32).reshape(1, 1, 3)
@@ -157,44 +169,88 @@ def detect_people(frame, net, threshold):
         outputs = net.forward(net.getUnconnectedOutLayersNames())
 
     strides = (8, 16, 32, 64)
-    candidates, scores = [], []
+    all_boxes, all_scores, all_classes = [], [], []
     for stride, cls_output, box_output in zip(strides, outputs[::2], outputs[1::2]):
         cls_scores = np.asarray(cls_output).squeeze(axis=0)
-        box_logits = np.asarray(box_output).squeeze(axis=0).reshape(-1, 8)
+        box_logits = np.asarray(box_output).squeeze(axis=0)
         anchors_w = 416 // stride
         anchors_h = 416 // stride
         xs, ys = np.meshgrid(np.arange(anchors_w) * stride + (stride - 1) / 2,
                              np.arange(anchors_h) * stride + (stride - 1) / 2)
         anchors = np.column_stack((xs.ravel(), ys.ravel()))
-        if len(cls_scores) != len(anchors) or len(box_logits) != len(anchors):
-            continue
+        # Some OpenCV/ONNX combinations expose channel-first tensors. Normalize
+        # either layout before pairing class scores with anchor locations.
+        if cls_scores.ndim == 2 and cls_scores.shape[0] != len(anchors) and cls_scores.shape[1] == len(anchors):
+            cls_scores = cls_scores.T
+        if box_logits.ndim == 2 and box_logits.shape[0] == 32 and box_logits.shape[1] == len(anchors):
+            box_logits = box_logits.T
+        elif box_logits.ndim == 3 and box_logits.shape[0] == 32 and box_logits.shape[-1] == len(anchors):
+            box_logits = box_logits.transpose(1, 0, 2)
+        if len(cls_scores) != len(anchors) or box_logits.shape[0] != len(anchors) or box_logits.shape[-1] != 32:
+            raise RuntimeError("NanoDet returned unexpected output shapes; reload the app to refresh its model.")
         if len(cls_scores) > 1000:
-            top = np.argsort(cls_scores.max(axis=1))[-1000:]
+            top = np.argsort(cls_scores.max(axis=1))[::-1][:1000]
             cls_scores, box_logits, anchors = cls_scores[top], box_logits[top], anchors[top]
+        # Each anchor predicts four distances, each as an 8-bin distribution.
+        # Decode N x 32 to N x 4 (the old reshape dropped all model outputs).
+        box_logits = box_logits.reshape(-1, 8)
         exp_logits = np.exp(box_logits - box_logits.max(axis=1, keepdims=True))
         distances = (exp_logits / exp_logits.sum(axis=1, keepdims=True)) @ np.arange(8, dtype=np.float32)
+        distances = distances.reshape(-1, 4)
         distances *= stride
-        person_scores = cls_scores[:, 0]
-        keep = person_scores >= threshold
-        if not np.any(keep):
-            continue
-        a = anchors[keep]
-        d = distances[keep]
-        xyxy = np.column_stack((a[:, 0] - d[:, 0], a[:, 1] - d[:, 1],
-                                a[:, 0] + d[:, 2], a[:, 1] + d[:, 3]))
-        xyxy[:, [0, 2]] = np.clip((xyxy[:, [0, 2]] - pad_x) / scale, 0, frame.shape[1])
-        xyxy[:, [1, 3]] = np.clip((xyxy[:, [1, 3]] - pad_y) / scale, 0, frame.shape[0])
-        candidates.extend(xyxy.tolist())
-        scores.extend(person_scores[keep].astype(float).tolist())
-    if not candidates:
+        x1 = np.clip(anchors[:, 0] - distances[:, 0], 0, 416)
+        y1 = np.clip(anchors[:, 1] - distances[:, 1], 0, 416)
+        x2 = np.clip(anchors[:, 0] + distances[:, 2], 0, 416)
+        y2 = np.clip(anchors[:, 1] + distances[:, 3], 0, 416)
+        boxes = np.column_stack((x1, y1, x2 - x1, y2 - y1))
+        all_boxes.extend(boxes.tolist())
+        all_scores.extend(cls_scores.max(axis=1).astype(float).tolist())
+        all_classes.extend(cls_scores.argmax(axis=1).tolist())
+    if not all_boxes:
         return []
-    boxes = [[int(x1), int(y1), max(1, int(x2 - x1)), max(1, int(y2 - y1))]
-             for x1, y1, x2, y2 in candidates]
-    chosen = cv2.dnn.NMSBoxes(boxes, scores, threshold, 0.6)
+    chosen = cv2.dnn.NMSBoxes(all_boxes, all_scores, threshold, 0.6)
     if len(chosen) == 0:
         return []
-    return [(boxes[int(i)][0], boxes[int(i)][1], boxes[int(i)][2], boxes[int(i)][3], scores[int(i)])
-            for i in np.asarray(chosen).reshape(-1)]
+    detections = []
+    for i in np.asarray(chosen).reshape(-1):
+        if int(all_classes[int(i)]) != 0:
+            continue
+        x, y, w, h = all_boxes[int(i)]
+        x1 = int(np.clip((x - pad_x) / scale, 0, frame.shape[1]))
+        y1 = int(np.clip((y - pad_y) / scale, 0, frame.shape[0]))
+        x2 = int(np.clip((x + w - pad_x) / scale, 0, frame.shape[1]))
+        y2 = int(np.clip((y + h - pad_y) / scale, 0, frame.shape[0]))
+        if x2 > x1 and y2 > y1:
+            detections.append((x1, y1, x2 - x1, y2 - y1, all_scores[int(i)]))
+    return detections
+
+
+def detect_people(frame, net, threshold, detail_scan=True):
+    """Detect at full frame, then scan overlapping crops for small people."""
+    detections = _detect_people_single(frame, net, threshold)
+    if not detail_scan or min(frame.shape[:2]) < 480:
+        return detections
+    # Crowd footage often has tiny people. Cropping enlarges them before NanoDet's
+    # fixed 416px input. The optional detail scan trades speed for recall.
+    height, width = frame.shape[:2]
+    mid_x, mid_y = width // 2, height // 2
+    overlap_x, overlap_y = width // 10, height // 10
+    regions = [
+        (0, 0, min(width, mid_x + overlap_x), min(height, mid_y + overlap_y)),
+        (max(0, mid_x - overlap_x), 0, width, min(height, mid_y + overlap_y)),
+        (0, max(0, mid_y - overlap_y), min(width, mid_x + overlap_x), height),
+        (max(0, mid_x - overlap_x), max(0, mid_y - overlap_y), width, height),
+    ]
+    for left, top, right, bottom in regions:
+        crop = frame[top:bottom, left:right]
+        for x, y, w, h, score in _detect_people_single(crop, net, threshold):
+            detections.append((x + left, y + top, w, h, score))
+    if not detections:
+        return []
+    boxes = [[x, y, w, h] for x, y, w, h, _ in detections]
+    scores = [float(d[4]) for d in detections]
+    keep = cv2.dnn.NMSBoxes(boxes, scores, threshold, 0.55)
+    return [detections[int(i)] for i in np.asarray(keep).reshape(-1)] if len(keep) else []
 
 
 def preview_key(upload):
@@ -242,6 +298,52 @@ def draw_zone_preview(frame, zone):
     return cv2.cvtColor(shown, cv2.COLOR_BGR2RGB)
 
 
+def zone_canvas(upload, frame):
+    """Show the video frame itself as a rectangle drawing surface."""
+    height, width = frame.shape[:2]
+    upload_key = preview_key(upload)[2]
+    if st.session_state.zone_upload_key != upload_key:
+        st.session_state.zone_upload_key = upload_key
+        st.session_state.zone_percent = (10.0, 10.0, 90.0, 90.0)
+        st.session_state.zone_canvas_version += 1
+    display_width = max(1, min(width, 760, round(520 * width / height)))
+    display_height = max(1, round(height * display_width / width))
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    background = Image.fromarray(cv2.resize(rgb, (display_width, display_height)))
+    zone = st.session_state.zone_percent
+    left, top, right, bottom = zone
+    initial = {"version": "7.0.0", "objects": [{
+        "type": "rect", "left": left * display_width / 100,
+        "top": top * display_height / 100,
+        "width": (right - left) * display_width / 100,
+        "height": (bottom - top) * display_height / 100,
+        "fill": "rgba(0,113,227,0.16)", "stroke": "#0071e3",
+        "strokeWidth": 3, "scaleX": 1, "scaleY": 1,
+        "originX": "left", "originY": "top", "selectable": True,
+    }]}
+    result = st_canvas(
+        fill_color="rgba(0,113,227,0.16)", stroke_color="#0071e3", stroke_width=3,
+        background_image=background, background_image_fit="stretch",
+        drawing_mode="rect", update_streamlit=True, height=display_height,
+        width=display_width, initial_drawing=initial, return_image_data=False,
+        key=f"zone_{preview_key(upload)[2]}_{st.session_state.zone_canvas_version}",
+    )
+    if result.json_data:
+        rectangles = [obj for obj in result.json_data.get("objects", []) if obj.get("type") == "rect"]
+        if rectangles:
+            rect = rectangles[-1]
+            x1 = float(rect.get("left", 0))
+            y1 = float(rect.get("top", 0))
+            x2 = x1 + float(rect.get("width", 0)) * float(rect.get("scaleX", 1))
+            y2 = y1 + float(rect.get("height", 0)) * float(rect.get("scaleY", 1))
+            zone = (max(0, min(100, x1 * 100 / display_width)),
+                    max(0, min(100, y1 * 100 / display_height)),
+                    max(0, min(100, x2 * 100 / display_width)),
+                    max(0, min(100, y2 * 100 / display_height)))
+            st.session_state.zone_percent = zone
+    return st.session_state.zone_percent
+
+
 def analyze_video(upload, settings, preview, progress, status):
     suffix = Path(upload.name).suffix or ".mp4"
     temp_path = None
@@ -279,7 +381,7 @@ def analyze_video(upload, settings, preview, progress, status):
             if not ok:
                 break
             frame_i += 1
-            boxes = detect_people(frame, detector, settings["confidence"])
+            boxes = detect_people(frame, detector, settings["confidence"], settings["detail_scan"])
             people_seen += len(boxes)
             now_seconds = (frame_i - 1) / fps_src if fps_src else (frame_i - 1) / 10
             # Video files rarely carry a trustworthy capture timestamp. Use the
@@ -377,15 +479,10 @@ def render_analysis(settings):
     left, right = st.columns([1.7, 1], gap="large")
     with right:
         st.markdown('<div class="section-title">Analysis settings</div><div class="section-note">Applied to the next run.</div>', unsafe_allow_html=True)
-        confidence = st.slider("Person confidence threshold", .10, .90, .25, .05, format="%.2f", help="Lower values find more people but can add false detections.")
+        confidence = st.slider("Person confidence threshold", .05, .90, .15, .05, format="%.2f", help="Lower values can find small or unclear people, but may add false detections.")
+        detail_scan = st.toggle("Improve small-person detection", value=True, help="Scans overlapping image crops to enlarge distant people. This takes longer per frame.")
         st.markdown("**Restricted zone**")
-        st.caption("Set the zone as percentages of the frame. A rule triggers when a detected person’s box center enters the shaded area.")
-        a,b=st.columns(2)
-        with a: x1=st.number_input("Left",0,99,10,key="zx1")
-        with b: y1=st.number_input("Top",0,99,10,key="zy1")
-        c,d=st.columns(2)
-        with c: x2=st.number_input("Right",1,100,90,key="zx2")
-        with d: y2=st.number_input("Bottom",1,100,90,key="zy2")
+        st.caption("Draw the zone directly on the video frame. Drag its corners or draw a new rectangle.")
         loiter = st.number_input("Loitering duration (seconds)", min_value=1, max_value=3600, value=15, step=1)
         hours_enabled = st.toggle("Enable restricted hours", value=False)
         start=dt.time(22,0); end=dt.time(6,0)
@@ -395,7 +492,7 @@ def render_analysis(settings):
             with bb: end=st.time_input("Until",value=dt.time(6,0))
             st.caption("Schedule checks use the clip timeline, starting at 00:00:00, because uploads do not reliably include capture time.")
         max_frames = st.select_slider("Frame processing limit", options=[300, 600, 1200, 2400, 6000], value=1200, format_func=lambda x:f"{x:,} frames")
-        settings={"confidence":confidence,"zone":(x1,y1,x2,y2),"loiter":loiter,"hours_enabled":hours_enabled,
+        settings={"confidence":confidence,"detail_scan":detail_scan,"loiter":loiter,"hours_enabled":hours_enabled,
                   "hours_start":start,"hours_end":end,"max_frames":max_frames}
     with left:
         if st.session_state.active_upload is None:
@@ -412,14 +509,18 @@ def render_analysis(settings):
             with change_col: st.button("Change video", on_click=clear_selected_video)
             try:
                 first_frame = get_preview_frame(upload)
-                st.image(draw_zone_preview(first_frame, (x1,y1,x2,y2)),
-                         caption="Video preview · blue shaded area is the restricted zone. Adjust the coordinates to move it.",
-                         use_container_width=True)
+                zone = zone_canvas(upload, first_frame)
+                st.caption("Drag on the frame to draw the restricted area. Drag the blue rectangle or its corners to adjust it.")
+                st.button("Reset zone", on_click=reset_zone)
             except (ValueError, cv2.error) as exc:
                 st.error(str(exc))
-            if x1 >= x2 or y1 >= y2:
-                st.error("Zone boundaries are invalid. Right must be greater than left, and bottom greater than top.")
-            run=st.button("Start analysis",type="primary",disabled=(x1>=x2 or y1>=y2),use_container_width=False)
+                zone = st.session_state.zone_percent
+            x1,y1,x2,y2=zone
+            settings["zone"] = zone
+            valid_zone = x1 < x2 and y1 < y2
+            if not valid_zone:
+                st.error("Draw a rectangle with some width and height before starting analysis.")
+            run=st.button("Start analysis",type="primary",disabled=not valid_zone,use_container_width=False)
             preview=st.empty(); status=st.empty(); progress=st.progress(0)
             if run:
                 try:
@@ -433,7 +534,7 @@ def render_analysis(settings):
                     st.session_state.latest_result=result
                     st.success(f"Analysis complete · {result['frames']:,} frames · {result['people']} person detections · {len(result['incidents'])} security events · {result['fps']:.1f} FPS")
                     if result["people"] == 0:
-                        st.warning("No people were detected. Try a clearer clip or lower the confidence threshold. High-angle and low-resolution footage can still be difficult for the model.")
+                        st.warning("No people were detected, even after the detail scan. Very small, blurred, dark, or heavily compressed people can still be missed. Try lowering the confidence threshold, or use a clearer/larger clip.")
                     elif not result["incidents"]:
                         st.info("People were detected, but none entered the restricted zone or triggered another configured rule.")
                 except (ValueError, cv2.error) as exc:

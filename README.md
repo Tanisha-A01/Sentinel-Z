@@ -11,11 +11,11 @@ python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Upload an MP4, MOV, AVI, or MKV on **Overview** or **Live Analysis**. Set the restricted zone as frame percentages. Rules flag restricted-zone entry, optional restricted-hours presence, and a person remaining in view beyond the configured duration. The frame limit bounds processing time. Metrics and evidence are held in the current Streamlit session; they are cleared when the app restarts.
+Upload an MP4, MOV, AVI, or MKV on **Overview** or **Live Analysis**. Draw the restricted zone directly on the video frame with the rectangle canvas. Rules flag restricted-zone entry, optional restricted-hours presence, and a person remaining in view beyond the configured duration. The frame limit bounds processing time. Metrics and evidence are held in the current Streamlit session; they are cleared when the app restarts.
 
 ## Detection and evaluation notes
 
-The app downloads the NanoDet ONNX model from OpenCV Zoo on the first analysis; the model is about 4 MB and is cached on the app host. This model supports multiple COCO person detections in a frame and is more suitable for CCTV than the initial detector, but small, obscured, or unusual-angle people can still be missed. The tracker uses nearby box centers as approximate IDs; those IDs are not reliable identities. Review detections before acting on them. Model and implementation attribution: [OpenCV Zoo NanoDet](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_nanodet), Apache-2.0.
+The app downloads the NanoDet ONNX model from OpenCV Zoo on the first analysis; the model is about 4 MB and is cached on the app host. The optional small-person detail scan runs the full frame and four overlapping crops to make distant people larger for detection. It can improve recall in wide CCTV scenes, at the cost of slower analysis. Blurred, obscured, extremely small, or unusual-angle people can still be missed; no detector can guarantee recognition in every poor-quality video. The tracker uses nearby box centers as approximate IDs; those IDs are not reliable identities. Review detections before acting on them. Model and implementation attribution: [OpenCV Zoo NanoDet](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_nanodet), Apache-2.0.
 
 The uploaded file is written to a temporary file for OpenCV and deleted at the end of the run. In a cloud deployment, the file is processed by that hosting service, so use only footage you are allowed to upload. Precision, recall, F1, false alarms, and missed events are intentionally omitted until labeled ground-truth data is available. The UI does not claim those metrics without a matching evaluation dataset.
 
