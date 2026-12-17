@@ -35,7 +35,7 @@ The app requires authentication. It uses Streamlit OpenID Connect with Auth0 so 
 4. For Streamlit Community Cloud, add those same TOML values to the app's **Settings → Secrets**. Never commit `secrets.toml` or paste client secrets into chat.
 5. Deploy and verify email sign-in, account creation, password reset, Google sign-in, and sign-out.
 
-Until the secrets contain both configured Auth0 routes, Sentinel-Z shows its sign-in screen with a setup notice and keeps the application locked. Auth0's hosted pages must also be configured to allow sign-up and password recovery; the buttons do not implement those flows themselves.
+Until the secrets contain both configured Auth0 routes, Sentinel-Z shows a setup notice and offers **Continue to Sentinel-Z** in session-only demo mode. Demo mode is not account authentication. Auth0's hosted pages must also be configured to allow sign-up and password recovery; the buttons do not implement those flows themselves.
 
 ## Deployment
 

@@ -109,7 +109,8 @@ st.markdown(CSS, unsafe_allow_html=True)
 def init_state():
     defaults = {"incidents": [], "videos_processed": 0, "people_total": 0, "last_fps": None,
                 "last_run": None, "selected_incident": None, "latest_result": None, "active_upload": None,
-                "preview_cache_key": None, "preview_frame": None, "analysis_upload_version": 0}
+                "preview_cache_key": None, "preview_frame": None, "analysis_upload_version": 0,
+                "demo_mode": False}
     defaults["zone_percent"] = None
     defaults["zone_canvas_version"] = 0
     defaults["zone_upload_key"] = None
@@ -153,7 +154,11 @@ def render_sign_in(configured: bool):
                     st.login("google")
                 st.caption("Create an account or use “Forgot password?” from the secure sign-in page.")
             else:
-                st.markdown('<div class="notice-panel"><strong>Sign-in needs setup.</strong><br>Configure the Auth0 settings in Streamlit secrets to enable email accounts, password reset, and Google sign-in. The app stays locked until authentication is configured.</div>', unsafe_allow_html=True)
+                st.markdown('<div class="notice-panel"><strong>Account sign-in is not connected yet.</strong><br>Configure Auth0 in Streamlit secrets for email accounts, password recovery, and Google sign-in. You can continue in session-only demo mode below.</div>', unsafe_allow_html=True)
+                st.write("")
+                st.button("Continue to Sentinel-Z", type="primary", use_container_width=True,
+                          key="continue_demo", on_click=lambda: st.session_state.update(demo_mode=True))
+                st.caption("Demo access uses this browser session. It does not create or protect an account.")
         st.markdown('<div class="login-foot">Sentinel-Z does not handle or store your password. Your configured identity provider verifies sign-in and account recovery.</div>', unsafe_allow_html=True)
 
 
@@ -885,16 +890,18 @@ def render_settings():
 
 def main():
     configured = auth_configuration()
-    if not configured:
+    demo_mode = bool(st.session_state.get("demo_mode", False))
+    if not configured and not demo_mode:
         render_sign_in(False)
         st.stop()
-    try:
-        authenticated = bool(st.user.is_logged_in)
-    except Exception:
-        authenticated = False
-    if not authenticated:
-        render_sign_in(True)
-        st.stop()
+    if configured and not demo_mode:
+        try:
+            authenticated = bool(st.user.is_logged_in)
+        except Exception:
+            authenticated = False
+        if not authenticated:
+            render_sign_in(True)
+            st.stop()
 
     brand_col, nav_col, status_col = st.columns([1.05, 4, 1.35], vertical_alignment="center", gap="small")
     with brand_col:
@@ -906,8 +913,12 @@ def main():
         page=st.radio("Navigation",pages,index=pages.index(current),key="nav_page",horizontal=True,label_visibility="collapsed")
         st.session_state.page=page
     with status_col:
-        st.caption(f"Signed in · {signed_in_name()}")
-        st.button("Sign out", on_click=st.logout, key="signout")
+        if demo_mode:
+            st.caption("Demo session")
+            st.button("Exit demo", on_click=lambda: st.session_state.update(demo_mode=False), key="exit_demo")
+        else:
+            st.caption(f"Signed in · {signed_in_name()}")
+            st.button("Sign out", on_click=st.logout, key="signout")
     st.markdown('<hr style="border:0;border-top:1px solid #e5e5ea;margin:4px 0 22px">',unsafe_allow_html=True)
     settings={}
     if page=="Overview": render_overview()
