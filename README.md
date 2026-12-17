@@ -1,8 +1,10 @@
 # Sentinel-Z
 
-A Streamlit video analysis MVP. It uses OpenCV DNN with the YOLOX-S model trained on COCO, filters results to the person class, draws detections and restricted-zone overlays, and records events when a detection intersects configured rules. When run locally, processing happens on your computer; when deployed to Streamlit Community Cloud, uploaded clips are processed by the hosted app.
+A Streamlit video analysis app with a dark security-operations interface. It uses OpenCV DNN with the YOLOX-S model trained on COCO, filters results to the person class, draws detections and restricted-zone overlays, and records events when a detection intersects configured rules. When run locally, processing happens on your computer; when deployed to Streamlit Community Cloud, uploaded clips are processed by the hosted app.
 
 ## Run locally
+
+Use Python 3.10 or newer. The drawable-canvas dependency and current Streamlit components require Python 3.10+ and Streamlit 1.53+.
 
 ```bash
 python3 -m venv .venv
@@ -11,7 +13,9 @@ python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Upload an MP4, MOV, AVI, or MKV on **Overview** or **Live Analysis**. Draw the restricted zone directly on the video frame with the rectangle canvas. By default, frame changes inside that zone trigger a person-model check of the zone; the app also rescans it every 0.75 seconds to catch people who pause. Motion alone never counts as a person. Rules flag restricted-zone entry, optional restricted-hours presence, and a person remaining in view beyond the configured duration. The frame limit bounds processing time. Metrics and evidence are held in the current Streamlit session; they are cleared when the app restarts.
+Upload an MP4, MOV, AVI, or MKV on **Overview** or **Video Analysis**. Draw the restricted zone directly on the video frame with the rectangle canvas. By default, frame changes inside that zone trigger a person-model check of the zone; the app also rescans it every 0.75 seconds to catch people who pause. Motion alone never counts as a person. Rules flag restricted-zone entry, optional restricted-hours presence, and a person remaining in view beyond the configured duration. The frame limit bounds processing time. Metrics and evidence are held in the current Streamlit session; they are cleared when the app restarts.
+
+The interface includes a measured overview, frame-level detection activity, confidence-band counts, incident filters, CSV export, and downloadable evidence frames. Incident priority is mapped transparently from the configured rule: restricted-hours presence is Critical, zone entry is High, and extended presence is Medium. Session history is kept in memory and is not persistent across restarts.
 
 ## Detection and evaluation notes
 
