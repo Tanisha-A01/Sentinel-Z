@@ -90,17 +90,27 @@ div[data-testid="stAlert"] [data-testid="stMarkdownContainer"] {color:#1d1d1f!im
 div[data-testid="stAlert"] svg {fill:#245b8f!important;color:#245b8f!important;}
 .notice-panel {background:#eef6ff;border:1px solid #b9d8f5;border-radius:14px;padding:17px 20px;color:#1d1d1f;line-height:1.55;}
 .notice-panel * {color:#1d1d1f!important;}
-.login-intro {text-align:center;margin:3.5rem auto 1.4rem;max-width:740px;}
-.login-intro .eyebrow {margin-bottom:17px;}
-.login-intro h1 {font-size:clamp(38px,5.6vw,68px);line-height:1.02;letter-spacing:-2.8px;font-weight:680;margin:0 0 15px;color:#1d1d1f!important;}
-.login-intro p {font-size:17px;line-height:1.6;color:#6e6e73!important;max-width:590px;margin:0 auto;}
-.login-card,.st-key-login-card {max-width:500px;margin:0 auto;background:#fff;border:1px solid #e2e2e7;border-radius:24px;padding:28px 32px;box-shadow:0 18px 55px rgba(29,29,31,.07);}
-.login-foot {text-align:center;color:#6e6e73;font-size:12px;line-height:1.55;max-width:500px;margin:20px auto 0;}
-.login-mark {width:54px;height:54px;border:1px solid #c8d9ea;border-radius:17px;display:grid;place-items:center;background:#f0f6fc;color:#005bb8;font-size:24px;margin:0 auto 16px;}
+.login-visual {position:relative;overflow:hidden;min-height:690px;height:calc(100vh - 150px);max-height:860px;border-radius:30px;padding:34px 38px;color:white;background:radial-gradient(ellipse at 78% 18%,rgba(32,191,255,.55),transparent 29%),radial-gradient(ellipse at 12% 85%,rgba(102,65,255,.52),transparent 32%),linear-gradient(145deg,#07152e 0%,#10275b 48%,#152047 100%);box-shadow:0 24px 70px rgba(17,40,90,.22);}
+.login-visual:before {content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:40px 40px;mask-image:linear-gradient(135deg,black,transparent 78%);pointer-events:none;}
+.login-brand {position:relative;display:flex;align-items:center;gap:11px;font-weight:650;letter-spacing:.02em;color:#fff;}
+.login-brand-mark {width:38px;height:38px;border:1px solid rgba(255,255,255,.34);border-radius:13px;background:rgba(255,255,255,.12);display:grid;place-items:center;backdrop-filter:blur(10px);}
+.login-visual-copy {position:relative;margin-top:62px;max-width:600px;}
+.login-visual-copy span {font-size:11px;letter-spacing:.18em;color:#a9dcff;font-weight:650;}
+.login-visual-copy h1 {font-size:clamp(38px,4.2vw,64px);line-height:1.02;letter-spacing:-2.5px;font-weight:680;margin:18px 0;color:white!important;}
+.login-visual-copy p {font-size:16px;line-height:1.65;color:rgba(241,247,255,.78)!important;max-width:470px;}
+.signal-art {position:absolute;width:min(78%,590px);height:auto;right:4%;bottom:7%;filter:drop-shadow(0 24px 48px rgba(0,0,0,.25));}
+.login-visual-foot {position:absolute;left:38px;bottom:28px;color:rgba(241,247,255,.58);font-size:11px;letter-spacing:.08em;text-transform:uppercase;}
+.st-key-login-card {max-width:490px;margin:0 auto;background:#fff;border:1px solid #e2e2e7;border-radius:26px;padding:34px 34px;box-shadow:0 22px 70px rgba(29,29,31,.09);}
+.login-card-title {font-size:28px;font-weight:670;letter-spacing:-.8px;margin:0 0 4px;color:#1d1d1f;}
+.login-card-copy {font-size:14px;color:#6e6e73;line-height:1.55;margin-bottom:20px;}
+.login-foot {text-align:center;color:#6e6e73;font-size:12px;line-height:1.55;max-width:440px;margin:18px auto 0;}
+.login-actions button {transition:transform .18s ease,box-shadow .18s ease,background .18s ease!important;}
+.login-actions button:hover {transform:translateY(-2px);box-shadow:0 9px 22px rgba(0,95,190,.16)!important;}
 div[data-testid="stDataFrame"],div[data-testid="stTable"] {border:1px solid #e2e2e7;border-radius:12px;overflow:hidden;}
 button:focus-visible,input:focus-visible {outline:3px solid #80bfff!important;outline-offset:2px;}
 @media (prefers-reduced-motion:no-preference) { button {transition:background-color .14s ease,border-color .14s ease;} }
-@media (max-width:760px) { [data-testid="stMainBlockContainer"] {padding:1rem 1rem 3rem;} .hero {padding-top:14px;} .hero h1 {font-size:35px;letter-spacing:-1.2px;} .metric {min-height:100px;padding:17px;} .metric-value {font-size:27px;} .run-summary {grid-template-columns:1fr;} .session-banner {align-items:flex-start;flex-wrap:wrap;} }
+@media (max-width:900px) { .login-visual {min-height:500px;height:58vh;padding:26px;} .login-visual-copy {margin-top:42px;} .signal-art {width:62%;right:1%;bottom:6%;} .login-visual-foot {left:26px;bottom:20px;} }
+@media (max-width:760px) { [data-testid="stMainBlockContainer"] {padding:1rem 1rem 3rem;} .hero {padding-top:14px;} .hero h1 {font-size:35px;letter-spacing:-1.2px;} .metric {min-height:100px;padding:17px;} .metric-value {font-size:27px;} .run-summary {grid-template-columns:1fr;} .session-banner {align-items:flex-start;flex-wrap:wrap;} .login-visual {min-height:440px;height:auto;padding:24px;border-radius:23px;} .login-visual-copy {margin-top:36px;} .login-visual-copy h1 {font-size:42px;} .signal-art {width:75%;bottom:9%;right:0;} .login-visual-foot {left:24px;bottom:18px;} .st-key-login-card {padding:26px 22px;margin-top:18px;} }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -141,25 +151,24 @@ def auth_configuration():
 
 
 def render_sign_in(configured: bool):
-    st.markdown('''<div class="login-intro"><div class="login-mark">◉</div><div class="eyebrow">SENTINEL-Z&nbsp;&nbsp; / &nbsp;&nbsp;SECURE ACCESS</div><h1>Security, with clarity.</h1><p>Sign in to review video analysis, investigate rule-triggered events, and manage your security workspace.</p></div>''', unsafe_allow_html=True)
-    _, center, _ = st.columns([1, 1.2, 1])
-    with center:
+    visual_col, form_col = st.columns([1.13, .87], gap="large", vertical_alignment="center")
+    with visual_col:
+        st.markdown('''<section class="login-visual"><div class="login-brand"><span class="login-brand-mark">◉</span><span>SENTINEL-Z</span></div><div class="login-visual-copy"><span>VIDEO INTELLIGENCE</span><h1>See the signal.<br>Know what matters.</h1><p>A clearer workspace for analyzing video, understanding detections, and reviewing the events that need your attention.</p></div><svg class="signal-art" viewBox="0 0 620 330" fill="none" aria-label="Abstract security frame illustration"><defs><linearGradient id="frameGlow" x1="70" y1="36" x2="540" y2="290" gradientUnits="userSpaceOnUse"><stop stop-color="#6FE5FF"/><stop offset="1" stop-color="#A78BFA"/></linearGradient><linearGradient id="glass" x1="95" y1="40" x2="500" y2="280" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity=".035"/></linearGradient></defs><rect x="66" y="28" width="488" height="264" rx="24" fill="url(#glass)" stroke="#fff" stroke-opacity=".3"/><path d="M66 84h488" stroke="#fff" stroke-opacity=".18"/><circle cx="94" cy="56" r="4" fill="#FF6B81"/><circle cx="109" cy="56" r="4" fill="#FFD166"/><circle cx="124" cy="56" r="4" fill="#5EE6A8"/><path d="M110 231h402M110 188h402M110 145h402M175 105v153M255 105v153M335 105v153M415 105v153M495 105v153" stroke="#fff" stroke-opacity=".09"/><path d="M258 244V188c0-25 18-43 42-43s42 18 42 43v56M243 245h114" stroke="url(#frameGlow)" stroke-width="5" stroke-linecap="round"/><circle cx="300" cy="126" r="20" stroke="url(#frameGlow)" stroke-width="5"/><path d="M233 125V99h29M368 125V99h-29M233 214v27h29M368 214v27h-29" stroke="#8CE8FF" stroke-width="4" stroke-linecap="round"/><circle cx="491" cy="124" r="35" stroke="#fff" stroke-opacity=".38"/><circle cx="491" cy="124" r="5" fill="#76E5FF"/><path d="M491 89v70M456 124h70" stroke="#fff" stroke-opacity=".2"/><rect x="407" y="207" width="111" height="34" rx="17" fill="#fff" fill-opacity=".12" stroke="#fff" stroke-opacity=".2"/><circle cx="426" cy="224" r="4" fill="#62E3AE"/><path d="M439 224h61" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/></svg><div class="login-visual-foot">A focused view of what matters</div></section>''', unsafe_allow_html=True)
+    with form_col:
         with st.container(key="login-card"):
-            st.markdown("#### Welcome back")
-            st.caption("Choose how you would like to continue.")
+            st.markdown('<div class="login-card-title">Welcome back</div><div class="login-card-copy">Sign in to your Sentinel-Z workspace.</div>', unsafe_allow_html=True)
             if configured:
                 if st.button("Continue with email", type="primary", use_container_width=True, key="signin_email"):
                     st.login("email")
-                if st.button("Continue with Google", use_container_width=True, key="signin_google"):
-                    st.login("google")
-                st.caption("Create an account or use “Forgot password?” from the secure sign-in page.")
+                st.button("Continue with Google", use_container_width=True, key="signin_google", on_click=st.login, args=("google",))
+                st.caption("New here? Create an account or choose “Forgot password?” on the secure sign-in page.")
             else:
-                st.markdown('<div class="notice-panel"><strong>Account sign-in is not connected yet.</strong><br>Configure Auth0 in Streamlit secrets for email accounts, password recovery, and Google sign-in. You can continue in session-only demo mode below.</div>', unsafe_allow_html=True)
+                st.markdown('<div class="notice-panel"><strong>Accounts are not connected yet.</strong><br>Email sign-in, password recovery, and Google access will appear here after Auth0 is configured.</div>', unsafe_allow_html=True)
                 st.write("")
                 st.button("Continue to Sentinel-Z", type="primary", use_container_width=True,
                           key="continue_demo", on_click=lambda: st.session_state.update(demo_mode=True))
-                st.caption("Demo access uses this browser session. It does not create or protect an account.")
-        st.markdown('<div class="login-foot">Sentinel-Z does not handle or store your password. Your configured identity provider verifies sign-in and account recovery.</div>', unsafe_allow_html=True)
+                st.caption("Opens a session-only demo. No account is created.")
+        st.markdown('<div class="login-foot">Sign-in is handled by your configured identity provider. Sentinel-Z does not store your password.</div>', unsafe_allow_html=True)
 
 
 def signed_in_name():
