@@ -82,10 +82,21 @@ div[data-testid="stFileUploader"] section {border:1px dashed #b8b8bd;border-radi
 [data-testid="stFileUploader"] small,[data-testid="stFileUploader"] span {color:#6e6e73!important;}
 input,textarea,[data-baseweb="select"]>div,[data-baseweb="input"]>div {background:#fff!important;color:#1d1d1f!important;border-color:#c7c7cc!important;}
 input::placeholder,textarea::placeholder {color:#86868b!important;opacity:1!important;}
-[data-testid="stAlert"] {border-radius:12px;border:1px solid #d2d2d7;background:#f5f5f7!important;}
-[data-testid="stAlert"] [data-testid="stMarkdownContainer"], [data-testid="stAlert"] p,
-[data-testid="stAlert"] li,[data-testid="stAlert"] span {color:#1d1d1f!important;}
-[data-testid="stAlert"] svg {fill:#515154!important;}
+div[data-testid="stAlert"] {border-radius:12px!important;border:1px solid #b9d8f5!important;background:#eef6ff!important;color:#1d1d1f!important;}
+div[data-testid="stAlert"] > div {background:transparent!important;color:#1d1d1f!important;}
+div[data-testid="stAlert"] *, div[data-testid="stAlert"] [data-testid="stMarkdownContainer"] *,
+div[data-testid="stAlert"] p,div[data-testid="stAlert"] li,div[data-testid="stAlert"] span,
+div[data-testid="stAlert"] [data-testid="stMarkdownContainer"] {color:#1d1d1f!important;opacity:1!important;}
+div[data-testid="stAlert"] svg {fill:#245b8f!important;color:#245b8f!important;}
+.notice-panel {background:#eef6ff;border:1px solid #b9d8f5;border-radius:14px;padding:17px 20px;color:#1d1d1f;line-height:1.55;}
+.notice-panel * {color:#1d1d1f!important;}
+.login-intro {text-align:center;margin:3.5rem auto 1.4rem;max-width:740px;}
+.login-intro .eyebrow {margin-bottom:17px;}
+.login-intro h1 {font-size:clamp(38px,5.6vw,68px);line-height:1.02;letter-spacing:-2.8px;font-weight:680;margin:0 0 15px;color:#1d1d1f!important;}
+.login-intro p {font-size:17px;line-height:1.6;color:#6e6e73!important;max-width:590px;margin:0 auto;}
+.login-card,.st-key-login-card {max-width:500px;margin:0 auto;background:#fff;border:1px solid #e2e2e7;border-radius:24px;padding:28px 32px;box-shadow:0 18px 55px rgba(29,29,31,.07);}
+.login-foot {text-align:center;color:#6e6e73;font-size:12px;line-height:1.55;max-width:500px;margin:20px auto 0;}
+.login-mark {width:54px;height:54px;border:1px solid #c8d9ea;border-radius:17px;display:grid;place-items:center;background:#f0f6fc;color:#005bb8;font-size:24px;margin:0 auto 16px;}
 div[data-testid="stDataFrame"],div[data-testid="stTable"] {border:1px solid #e2e2e7;border-radius:12px;overflow:hidden;}
 button:focus-visible,input:focus-visible {outline:3px solid #80bfff!important;outline-offset:2px;}
 @media (prefers-reduced-motion:no-preference) { button {transition:background-color .14s ease,border-color .14s ease;} }
@@ -108,6 +119,49 @@ def init_state():
 
 
 init_state()
+
+
+def auth_configuration():
+    """Return true only when both configured identity-provider routes exist."""
+    try:
+        auth = st.secrets.get("auth", {})
+        def is_real(value, minimum=1):
+            value = str(value or "").strip()
+            return len(value) >= minimum and not value.startswith(("YOUR_", "replace-with"))
+
+        shared_ready = is_real(auth.get("redirect_uri")) and is_real(auth.get("cookie_secret"), 32)
+        email = auth.get("email", {})
+        google = auth.get("google", {})
+        provider_keys = ("client_id", "client_secret", "server_metadata_url")
+        return (shared_ready and all(is_real(email.get(key)) for key in provider_keys)
+                and all(is_real(google.get(key)) for key in provider_keys))
+    except Exception:
+        return False
+
+
+def render_sign_in(configured: bool):
+    st.markdown('''<div class="login-intro"><div class="login-mark">◉</div><div class="eyebrow">SENTINEL-Z&nbsp;&nbsp; / &nbsp;&nbsp;SECURE ACCESS</div><h1>Security, with clarity.</h1><p>Sign in to review video analysis, investigate rule-triggered events, and manage your security workspace.</p></div>''', unsafe_allow_html=True)
+    _, center, _ = st.columns([1, 1.2, 1])
+    with center:
+        with st.container(key="login-card"):
+            st.markdown("#### Welcome back")
+            st.caption("Choose how you would like to continue.")
+            if configured:
+                if st.button("Continue with email", type="primary", use_container_width=True, key="signin_email"):
+                    st.login("email")
+                if st.button("Continue with Google", use_container_width=True, key="signin_google"):
+                    st.login("google")
+                st.caption("Create an account or use “Forgot password?” from the secure sign-in page.")
+            else:
+                st.markdown('<div class="notice-panel"><strong>Sign-in needs setup.</strong><br>Configure the Auth0 settings in Streamlit secrets to enable email accounts, password reset, and Google sign-in. The app stays locked until authentication is configured.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="login-foot">Sentinel-Z does not handle or store your password. Your configured identity provider verifies sign-in and account recovery.</div>', unsafe_allow_html=True)
+
+
+def signed_in_name():
+    try:
+        return str(st.user.get("name") or st.user.get("email") or "Account")
+    except Exception:
+        return "Account"
 
 
 def page_heading(title: str, description: str):
@@ -704,7 +758,7 @@ def render_incidents():
     page_heading("Incidents", "Review rule-triggered events from videos processed in this session.")
     events = list(reversed(st.session_state.incidents))
     if not events:
-        st.info("Your incident history is empty. Events are added when an analyzed video matches a security rule.")
+        st.markdown('<div class="notice-panel"><strong>No incidents yet.</strong><br>Events appear here when an analyzed video matches one of your configured security rules.</div>', unsafe_allow_html=True)
         return
     st.markdown('<div class="section-title">Incident queue</div><div class="section-note">Severity labels use a visible rule mapping: restricted hours = Critical, zone entry = High, extended presence = Medium.</div>', unsafe_allow_html=True)
     filter_a, filter_b, search_col = st.columns([1, 1.4, 2], gap="medium")
@@ -830,7 +884,19 @@ def render_settings():
 
 
 def main():
-    brand_col, nav_col, status_col = st.columns([1.05, 4, 1.1], vertical_alignment="center", gap="small")
+    configured = auth_configuration()
+    if not configured:
+        render_sign_in(False)
+        st.stop()
+    try:
+        authenticated = bool(st.user.is_logged_in)
+    except Exception:
+        authenticated = False
+    if not authenticated:
+        render_sign_in(True)
+        st.stop()
+
+    brand_col, nav_col, status_col = st.columns([1.05, 4, 1.35], vertical_alignment="center", gap="small")
     with brand_col:
         st.markdown('<div class="brand"><div class="brand-mark">◉</div><div><div class="brand-name">Sentinel-Z</div><div class="brand-sub">Security, with clarity</div></div></div>',unsafe_allow_html=True)
     with nav_col:
@@ -840,7 +906,8 @@ def main():
         page=st.radio("Navigation",pages,index=pages.index(current),key="nav_page",horizontal=True,label_visibility="collapsed")
         st.session_state.page=page
     with status_col:
-        st.markdown('<div style="font-size:12px;color:#6e6e73;text-align:right;white-space:nowrap"><span class="status-dot"></span>Session ready</div>',unsafe_allow_html=True)
+        st.caption(f"Signed in · {signed_in_name()}")
+        st.button("Sign out", on_click=st.logout, key="signout")
     st.markdown('<hr style="border:0;border-top:1px solid #e5e5ea;margin:4px 0 22px">',unsafe_allow_html=True)
     settings={}
     if page=="Overview": render_overview()

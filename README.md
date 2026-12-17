@@ -23,7 +23,19 @@ The app uses a light-first, restrained visual system, compact top navigation, se
 
 The app downloads the YOLOX-S ONNX model from OpenCV Zoo on first analysis and caches it on the app host. Optional small-person scanning runs on overlapping crops to enlarge distant people, at the cost of processing time. The people total is an approximate track count; tracks may split or merge. Low-resolution, blurred, obstructed, or unusual-angle footage can produce missed detections or false positives. Review evidence before acting on alerts. Model attribution: [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox), Apache-2.0.
 
-Uploaded clips are copied to a temporary file for OpenCV and removed after processing. In a hosted deployment, video is processed by that hosting service. Use only footage you are allowed to upload. Incident history and metrics are held in the Streamlit session and do not persist through a host restart. This project does not include authentication or a trained surveillance-specific model.
+Uploaded clips are copied to a temporary file for OpenCV and removed after processing. In a hosted deployment, video is processed by that hosting service. Use only footage you are allowed to upload. Incident history and metrics are held in the Streamlit session and do not persist through a host restart. Person detection uses a general COCO model, not a model trained specifically for surveillance.
+
+## Sign-in setup (Auth0)
+
+The app requires authentication. It uses Streamlit OpenID Connect with Auth0 so Sentinel-Z does not store account passwords. Configure Auth0 with a database connection for email/password sign-up and password recovery, then enable the Google social connection for the same Auth0 application. The **Continue with email** button opens Auth0 Universal Login; account creation and **Forgot password?** are handled by Auth0. **Continue with Google** requests the Google connection directly.
+
+1. Create an Auth0 Regular Web Application. Enable a database connection and configure its email verification and password reset email flow. Enable Google as a social connection for that application.
+2. In Auth0, add callback URLs for local testing (`http://localhost:8501/oauth2callback`) and the deployed app (`https://YOUR-APP.streamlit.app/oauth2callback`). Add the corresponding app origins as allowed web origins.
+3. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml`. Fill in the Auth0 domain, client ID, client secret, and a long random `cookie_secret`. Set `redirect_uri` to the URL for the environment you are running.
+4. For Streamlit Community Cloud, add those same TOML values to the app's **Settings → Secrets**. Never commit `secrets.toml` or paste client secrets into chat.
+5. Deploy and verify email sign-in, account creation, password reset, Google sign-in, and sign-out.
+
+Until the secrets contain both configured Auth0 routes, Sentinel-Z shows its sign-in screen with a setup notice and keeps the application locked. Auth0's hosted pages must also be configured to allow sign-up and password recovery; the buttons do not implement those flows themselves.
 
 ## Deployment
 
