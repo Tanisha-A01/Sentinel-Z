@@ -106,11 +106,20 @@ div[data-testid="stAlert"] svg {fill:#245b8f!important;color:#245b8f!important;}
 .login-foot {text-align:center;color:#6e6e73;font-size:12px;line-height:1.55;max-width:440px;margin:18px auto 0;}
 .login-actions button {transition:transform .18s ease,box-shadow .18s ease,background .18s ease!important;}
 .login-actions button:hover {transform:translateY(-2px);box-shadow:0 9px 22px rgba(0,95,190,.16)!important;}
+.page-hero {position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:250px;margin:0 0 26px;padding:32px 42px;border-radius:26px;color:#fff;background:radial-gradient(ellipse at 82% 20%,rgba(32,191,255,.48),transparent 28%),radial-gradient(ellipse at 10% 105%,rgba(99,68,255,.54),transparent 34%),linear-gradient(125deg,#07152e 0%,#10275b 56%,#17224a 100%);box-shadow:0 18px 46px rgba(17,40,90,.14);}
+.page-hero:before {content:"";position:absolute;z-index:0;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(110deg,black,transparent 82%);pointer-events:none;}
+.page-hero-copy {position:relative;z-index:2;max-width:720px;}
+.page-hero .eyebrow {margin:0 0 13px;color:#a9dcff!important;font-size:11px;letter-spacing:.17em;}
+.page-hero h1 {margin:0 0 9px;color:#fff!important;font-size:clamp(32px,4vw,48px);line-height:1.04;letter-spacing:-1.7px;font-weight:680;}
+.page-hero p {margin:0;max-width:670px;color:rgba(241,247,255,.82)!important;font-size:15px;line-height:1.55;}
+.page-hero-art {position:absolute;z-index:1;right:5%;top:50%;width:205px;height:160px;transform:translateY(-50%);transition:transform .35s ease;}
+.page-hero:hover .page-hero-art {transform:translateY(-50%) scale(1.045);}
+.page-hero-art svg {width:100%;height:100%;filter:drop-shadow(0 14px 25px rgba(0,0,0,.18));}
 div[data-testid="stDataFrame"],div[data-testid="stTable"] {border:1px solid #e2e2e7;border-radius:12px;overflow:hidden;}
 button:focus-visible,input:focus-visible {outline:3px solid #80bfff!important;outline-offset:2px;}
 @media (prefers-reduced-motion:no-preference) { button {transition:background-color .14s ease,border-color .14s ease;} }
 @media (max-width:900px) { .login-visual {min-height:500px;height:auto;padding:26px;} .login-visual-copy {margin-top:42px;padding-bottom:250px;} .login-title {font-size:44px;} .signal-art {width:52%;max-width:360px;max-height:235px;right:3%;bottom:11%;} .login-visual-foot {left:26px;bottom:20px;} }
-@media (max-width:760px) { [data-testid="stMainBlockContainer"] {padding:1rem 1rem 3rem;} .hero {padding-top:14px;} .hero h1 {font-size:35px;letter-spacing:-1.2px;} .metric {min-height:100px;padding:17px;} .metric-value {font-size:27px;} .run-summary {grid-template-columns:1fr;} .session-banner {align-items:flex-start;flex-wrap:wrap;} .login-visual {min-height:440px;height:auto;padding:24px;border-radius:23px;} .login-visual-copy {margin-top:36px;padding-bottom:225px;} .login-title {font-size:39px;letter-spacing:-1.5px;} .signal-art {width:62%;max-width:300px;max-height:205px;bottom:10%;right:2%;} .login-visual-foot {left:24px;bottom:18px;} .st-key-login-card {padding:26px 22px;margin-top:18px;} }
+@media (max-width:760px) { [data-testid="stMainBlockContainer"] {padding:1rem 1rem 3rem;} .hero {padding-top:14px;} .hero h1 {font-size:35px;letter-spacing:-1.2px;} .metric {min-height:100px;padding:17px;} .metric-value {font-size:27px;} .run-summary {grid-template-columns:1fr;} .session-banner {align-items:flex-start;flex-wrap:wrap;} .login-visual {min-height:440px;height:auto;padding:24px;border-radius:23px;} .login-visual-copy {margin-top:36px;padding-bottom:225px;} .login-title {font-size:39px;letter-spacing:-1.5px;} .signal-art {width:62%;max-width:300px;max-height:205px;bottom:10%;right:2%;} .login-visual-foot {left:24px;bottom:18px;} .st-key-login-card {padding:26px 22px;margin-top:18px;} .page-hero {min-height:220px;padding:28px 25px;border-radius:22px;} .page-hero h1 {font-size:34px;letter-spacing:-1.1px;} .page-hero p {font-size:14px;max-width:78%;} .page-hero-art {right:-3%;width:145px;opacity:.7;} }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -178,8 +187,9 @@ def signed_in_name():
         return "Account"
 
 
-def page_heading(title: str, description: str):
-    st.markdown(f'<div class="hero"><div class="eyebrow">SENTINEL-Z&nbsp;&nbsp; / &nbsp;&nbsp;{title.upper()}</div><h1>{title}</h1><p>{description}</p></div>', unsafe_allow_html=True)
+def page_heading(title: str, description: str, headline: str | None = None):
+    display_title = headline or title
+    st.markdown(f'''<section class="page-hero"><div class="page-hero-copy"><div class="eyebrow">SENTINEL-Z&nbsp;&nbsp; / &nbsp;&nbsp;{title.upper()}</div><h1>{display_title}</h1><p>{description}</p></div><div class="page-hero-art" aria-hidden="true"><svg viewBox="0 0 220 170" fill="none"><rect x="17" y="17" width="186" height="136" rx="22" fill="#FFFFFF" fill-opacity=".08" stroke="#FFFFFF" stroke-opacity=".32"/><path d="M17 51h186" stroke="#FFFFFF" stroke-opacity=".24"/><circle cx="34" cy="34" r="3" fill="#FF718A"/><circle cx="46" cy="34" r="3" fill="#FFD166"/><circle cx="58" cy="34" r="3" fill="#61E6B0"/><path d="M48 129v-33c0-18 13-31 31-31s31 13 31 31v33M38 130h51" stroke="#78E6FF" stroke-width="4" stroke-linecap="round"/><circle cx="79" cy="52" r="14" stroke="#78E6FF" stroke-width="4"/><path d="M40 77V65h13M119 77V65h-13M40 111v13h13M119 111v13h-13" stroke="#B8A6FF" stroke-width="3" stroke-linecap="round"/><circle cx="164" cy="81" r="24" stroke="#FFFFFF" stroke-opacity=".5"/><circle cx="164" cy="81" r="4" fill="#78E6FF"/><path d="M164 57v48M140 81h48" stroke="#FFFFFF" stroke-opacity=".28"/></svg></div></section>''', unsafe_allow_html=True)
 
 
 def metric(label, value, note=""):
@@ -638,7 +648,7 @@ def analyze_video(upload, settings, preview, progress, status):
 
 def render_overview():
     latest = st.session_state.last_run
-    st.markdown('<div class="eyebrow">AI-POWERED VIDEO INTELLIGENCE</div><div class="hero"><h1>Security, with clarity.</h1><p>Understand video activity, identify restricted-zone events, and review meaningful alerts in one focused workspace.</p></div>', unsafe_allow_html=True)
+    page_heading("Overview", "A clear workspace for analyzing video, reviewing detections, and understanding meaningful security events.", "Security, with clarity.")
     action_col, secondary_col, status_col = st.columns([1.25, 1.25, 3.5], gap="small")
     with action_col:
         st.button("Analyze a video", type="primary", on_click=lambda: st.session_state.update(nav_page="Analyze"), use_container_width=True)
