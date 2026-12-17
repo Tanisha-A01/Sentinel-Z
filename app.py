@@ -18,76 +18,78 @@ from PIL import Image
 from streamlit_drawable_canvas import boxes_to_drawing, st_canvas
 
 
-st.set_page_config(page_title="Sentinel-Z", page_icon="◉", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="Sentinel-Z", page_icon="◉", layout="wide", initial_sidebar_state="collapsed")
 MODEL_INFERENCE_LOCK = threading.Lock()
 
 CSS = """
 <style>
-:root { --ink:#f1f5fb; --muted:#a8b4c6; --line:#26354a; --blue:#6ea8ff; --paper:#0b1220;
-        --surface:#111c2d; --surface-2:#17243a; --text-color:#f1f5fb; --background-color:#0b1220;
-        --secondary-background-color:#111c2d; --primary-color:#6ea8ff; }
-html, body, [class*="css"] { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); color-scheme:dark; }
+:root { --ink:#1d1d1f; --muted:#6e6e73; --tertiary:#86868b; --line:#d2d2d7; --blue:#0071e3;
+        --paper:#fff; --soft:#f5f5f7; --surface:#fff; --text-color:#1d1d1f; --background-color:#fff;
+        --secondary-background-color:#f5f5f7; --primary-color:#0071e3; }
+html, body, [class*="css"] { font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif; color:var(--ink); }
 .stApp, [data-testid="stAppViewContainer"] { background:var(--paper)!important; color:var(--ink)!important; }
-[data-testid="stHeader"] { background:rgba(11,18,32,.88); }
-[data-testid="stSidebar"] { background:#0e1726; border-right:1px solid var(--line); }
-[data-testid="stSidebar"] > div:first-child { padding-top:1.4rem; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label { border-radius:10px;padding:7px 9px;color:#bdc9da!important; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label:hover { background:#17243a; }
+[data-testid="stHeader"] { background:rgba(255,255,255,.94); }
+[data-testid="stMainBlockContainer"] { max-width:1440px; padding-top:1.2rem; }
 .stApp h1,.stApp h2,.stApp h3,.stApp h4,.stApp p,.stApp label,.stApp [data-testid="stMarkdownContainer"],
-.stApp [data-testid="stWidgetLabel"],.stApp [data-testid="stRadio"] [role="radiogroup"],
-.stApp [data-testid="stCaptionContainer"] { color:var(--ink)!important; }
+.stApp [data-testid="stWidgetLabel"],.stApp [data-testid="stCaptionContainer"] { color:var(--ink)!important; }
 .stApp .hero p,.stApp .section-note,.stApp .eyebrow,.stApp .brand-sub,.stApp .metric-label,
 .stApp .metric-note,.stApp [data-testid="stCaptionContainer"] { color:var(--muted)!important; }
-.brand { display:flex; align-items:center; gap:12px; padding:4px 4px 24px; }
-.brand-mark { width:36px;height:36px;border:1px solid #48658b;border-radius:12px;display:grid;place-items:center;font-size:16px;color:#9dc4ff;background:#14243b; }
-.brand-name { font-size:16px;font-weight:680;letter-spacing:.06em; }
-.brand-sub { color:var(--muted);font-size:11px;margin-top:3px;letter-spacing:.09em;text-transform:uppercase; }
-.eyebrow { color:#9bb0cc;font-size:11px;letter-spacing:.13em;margin-bottom:10px;text-transform:uppercase; }
-.hero { padding:22px 0 20px; }
-.hero h1 { font-size:clamp(32px,4vw,48px);line-height:1.08;letter-spacing:-1.7px;font-weight:680;margin:0 0 12px;color:#f6f8fc!important; }
-.hero p { color:var(--muted)!important;font-size:16px;line-height:1.55;max-width:740px;margin:0; }
-.metric { background:linear-gradient(145deg,#142137,#111c2d);border:1px solid #263750;border-radius:18px;padding:21px 23px;min-height:120px;box-shadow:0 12px 32px rgba(0,0,0,.12); }
-.metric-label { font-size:12px;color:#a8b4c6!important;margin-bottom:16px;letter-spacing:.08em;text-transform:uppercase; }
-.metric-value { font-size:32px;line-height:1;font-weight:650;letter-spacing:-1px;font-variant-numeric:tabular-nums;color:#f5f8fd; }
-.metric-note { color:#8fa0b8!important;font-size:12px;margin-top:10px; }
-.section-title {font-weight:650;font-size:19px;letter-spacing:-.3px;margin:0 0 5px;color:#f1f5fb;}
-.section-note {color:var(--muted)!important;font-size:13px;margin:0 0 18px;}
-.surface {background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;}
-.session-banner {display:flex;align-items:center;gap:10px;background:#10251f;border:1px solid #21483a;border-radius:12px;padding:12px 16px;margin:0 0 18px;color:#dbf7eb;}
-.session-banner strong {font-size:11px;letter-spacing:.1em;color:#a9edcf;}
-.session-banner span:last-child {color:#b4c7c0;font-size:13px;}
-.run-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;}
+.topbar {display:flex;align-items:center;gap:10px;}
+.brand { display:flex; align-items:center; gap:10px; padding:2px 4px; white-space:nowrap; }
+.brand-mark { width:34px;height:34px;border:1px solid #c8d9ea;border-radius:11px;display:grid;place-items:center;font-size:15px;color:#005bb8;background:#f0f6fc; }
+.brand-name { font-size:15px;font-weight:680;letter-spacing:.035em;color:#1d1d1f; }
+.brand-sub { color:var(--muted);font-size:10px;margin-top:2px;letter-spacing:.07em;text-transform:uppercase; }
+[data-testid="stRadio"] [role="radiogroup"] {gap:4px;}
+[data-testid="stRadio"] label {border-radius:20px!important;padding:7px 13px!important;color:#515154!important;}
+[data-testid="stRadio"] label:hover {background:#f5f5f7!important;}
+[data-testid="stRadio"] label[data-checked="true"] {background:#f0f6fc!important;color:#005bb8!important;}
+.eyebrow { color:#6e6e73;font-size:11px;letter-spacing:.11em;margin-bottom:13px;text-transform:uppercase; }
+.hero { padding:30px 0 24px; }
+.hero h1 { font-size:clamp(34px,4.2vw,58px);line-height:1.04;letter-spacing:-2.2px;font-weight:680;margin:0 0 14px;color:#1d1d1f!important; }
+.hero p { color:#6e6e73!important;font-size:17px;line-height:1.55;max-width:760px;margin:0; }
+.metric { background:#fff;border:1px solid #e2e2e7;border-radius:18px;padding:20px 22px;min-height:116px; }
+.metric-label { font-size:12px;color:#6e6e73!important;margin-bottom:15px;letter-spacing:.01em; }
+.metric-value { font-size:32px;line-height:1;font-weight:650;letter-spacing:-1px;font-variant-numeric:tabular-nums;color:#1d1d1f; }
+.metric-note { color:#86868b!important;font-size:12px;margin-top:10px; }
+.section-title {font-weight:650;font-size:20px;letter-spacing:-.35px;margin:0 0 5px;color:#1d1d1f;}
+.section-note {color:#6e6e73!important;font-size:14px;margin:0 0 17px;}
+.surface {background:#f5f5f7;border:1px solid #e5e5ea;border-radius:18px;padding:22px;}
+.session-banner {display:flex;align-items:center;gap:10px;background:#f5f5f7;border:1px solid #e5e5ea;border-radius:12px;padding:11px 15px;margin:0 0 18px;color:#424245;}
+.session-banner strong {font-size:11px;letter-spacing:.08em;color:#38744a;}
+.session-banner span:last-child {color:#6e6e73;font-size:13px;}
+.run-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;background:#f5f5f7;border:1px solid #e5e5ea;border-radius:14px;padding:16px;margin:12px 0;}
 .run-summary div {display:flex;flex-direction:column;gap:7px;}
-.run-summary span,.empty-kicker {font-size:10px;letter-spacing:.11em;color:#8fa0b8;}
-.run-summary strong {font-size:17px;font-weight:620;color:#edf4ff;}
-.empty-panel {background:linear-gradient(145deg,#142137,#111c2d);border:1px solid #293a53;border-radius:18px;padding:28px;min-height:180px;}
-.empty-title {font-size:23px;font-weight:640;letter-spacing:-.4px;color:#f4f7fc;margin:10px 0 7px;}
-.empty-panel p {max-width:560px;color:#a8b4c6!important;line-height:1.55;}
-.method-note {background:#111c2d;border:1px solid #2b3c55;border-radius:14px;padding:17px 20px;margin-top:18px;color:#b6c3d5;line-height:1.6;}
-.method-note strong {color:#eff5fd;}
-.status-dot {display:inline-block;width:8px;height:8px;border-radius:99px;background:#46d49c;margin-right:8px;box-shadow:0 0 12px rgba(70,212,156,.35);}
-.mono {font-family:'DM Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;}
-div.stButton > button, [data-testid="stDownloadButton"] button {background:#17243a!important;color:#edf4ff!important;border:1px solid #344762!important;border-radius:10px;min-height:42px;font-weight:570;}
-div.stButton > button[kind="primary"] {background:#397de0!important;color:#fff!important;border:1px solid #5592f0!important;border-radius:10px;min-height:44px;font-weight:650;}
-div.stButton > button:hover, [data-testid="stDownloadButton"] button:hover {background:#203451!important;border-color:#6686ad!important;color:#fff!important;}
-[data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;}
-[data-testid="stMetricLabel"], [data-testid="stMetricValue"] {color:var(--ink)!important;}
+.run-summary span,.empty-kicker {font-size:10px;letter-spacing:.09em;color:#6e6e73;}
+.run-summary strong {font-size:17px;font-weight:620;color:#1d1d1f;}
+.empty-panel {background:#f5f5f7;border:1px solid #e5e5ea;border-radius:18px;padding:28px;min-height:180px;}
+.empty-title {font-size:23px;font-weight:640;letter-spacing:-.4px;color:#1d1d1f;margin:10px 0 7px;}
+.empty-panel p {max-width:560px;color:#6e6e73!important;line-height:1.55;}
+.method-note {background:#f5f5f7;border:1px solid #e5e5ea;border-radius:14px;padding:17px 20px;margin-top:18px;color:#515154;line-height:1.6;}
+.method-note strong {color:#1d1d1f;}
+.status-dot {display:inline-block;width:8px;height:8px;border-radius:99px;background:#16803c;margin-right:8px;}
+.mono {font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;}
+div.stButton > button, [data-testid="stDownloadButton"] button {background:#fff!important;color:#1d1d1f!important;border:1px solid #d2d2d7!important;border-radius:22px;min-height:42px;font-weight:560;}
+div.stButton > button[kind="primary"] {background:#0071e3!important;color:#fff!important;border:1px solid #0071e3!important;border-radius:22px;min-height:44px;font-weight:620;}
+div.stButton > button:hover, [data-testid="stDownloadButton"] button:hover {background:#f5f5f7!important;border-color:#a1a1a6!important;color:#1d1d1f!important;}
+div.stButton > button[kind="primary"]:hover {background:#0066cc!important;border-color:#0066cc!important;color:#fff!important;}
+[data-testid="stMetric"] {background:#fff;border:1px solid #e2e2e7;border-radius:14px;padding:18px 20px;}
+[data-testid="stMetricLabel"], [data-testid="stMetricValue"] {color:#1d1d1f!important;}
 [data-testid="stMetricValue"] {font-variant-numeric:tabular-nums;letter-spacing:-.5px;}
-div[data-testid="stExpander"] {background:var(--surface);border:1px solid var(--line);border-radius:12px;}
-div[data-testid="stFileUploader"] section {border:1px dashed #526784;border-radius:14px;background:#111c2d;color:#f1f5fb!important;}
-[data-testid="stFileUploader"] * {color:#dce6f4!important;}
-[data-testid="stFileUploader"] button {background:#24354e!important;color:#fff!important;border:1px solid #4c6381!important;}
-[data-testid="stFileUploader"] small,[data-testid="stFileUploader"] span {color:#b7c5d8!important;}
-input,textarea,[data-baseweb="select"]>div,[data-baseweb="input"]>div {background:#121e31!important;color:#f1f5fb!important;border-color:#344760!important;}
-input::placeholder,textarea::placeholder {color:#a3b1c4!important;opacity:1!important;}
-[data-testid="stAlert"] {border-radius:12px;border:1px solid #334863;background:#14243a!important;}
+div[data-testid="stExpander"] {background:#fff;border:1px solid #e2e2e7;border-radius:12px;}
+div[data-testid="stFileUploader"] section {border:1px dashed #b8b8bd;border-radius:14px;background:#fafafa;color:#1d1d1f!important;}
+[data-testid="stFileUploader"] * {color:#424245!important;}
+[data-testid="stFileUploader"] button {background:#fff!important;color:#1d1d1f!important;border:1px solid #d2d2d7!important;}
+[data-testid="stFileUploader"] small,[data-testid="stFileUploader"] span {color:#6e6e73!important;}
+input,textarea,[data-baseweb="select"]>div,[data-baseweb="input"]>div {background:#fff!important;color:#1d1d1f!important;border-color:#c7c7cc!important;}
+input::placeholder,textarea::placeholder {color:#86868b!important;opacity:1!important;}
+[data-testid="stAlert"] {border-radius:12px;border:1px solid #d2d2d7;background:#f5f5f7!important;}
 [data-testid="stAlert"] [data-testid="stMarkdownContainer"], [data-testid="stAlert"] p,
-[data-testid="stAlert"] li,[data-testid="stAlert"] span {color:#e8f0fc!important;}
-[data-testid="stAlert"] svg {fill:#a9c9fb!important;}
-div[data-testid="stDataFrame"],div[data-testid="stTable"] {border:1px solid var(--line);border-radius:12px;overflow:hidden;}
-button:focus-visible,input:focus-visible {outline:3px solid #8cbaff!important;outline-offset:2px;}
-@media (prefers-reduced-motion:no-preference) { button {transition:background-color .14s ease,border-color .14s ease,transform .14s ease;} button:active {transform:scale(.99);} }
-@media (max-width:760px) { .hero {padding-top:14px;} .hero h1 {font-size:32px;letter-spacing:-1px;} .metric {min-height:100px;padding:17px;} .metric-value {font-size:27px;} .run-summary {grid-template-columns:1fr;} .session-banner {align-items:flex-start;flex-wrap:wrap;} }
+[data-testid="stAlert"] li,[data-testid="stAlert"] span {color:#1d1d1f!important;}
+[data-testid="stAlert"] svg {fill:#515154!important;}
+div[data-testid="stDataFrame"],div[data-testid="stTable"] {border:1px solid #e2e2e7;border-radius:12px;overflow:hidden;}
+button:focus-visible,input:focus-visible {outline:3px solid #80bfff!important;outline-offset:2px;}
+@media (prefers-reduced-motion:no-preference) { button {transition:background-color .14s ease,border-color .14s ease;} }
+@media (max-width:760px) { [data-testid="stMainBlockContainer"] {padding:1rem 1rem 3rem;} .hero {padding-top:14px;} .hero h1 {font-size:35px;letter-spacing:-1.2px;} .metric {min-height:100px;padding:17px;} .metric-value {font-size:27px;} .run-summary {grid-template-columns:1fr;} .session-banner {align-items:flex-start;flex-wrap:wrap;} }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -120,7 +122,7 @@ def go_to_live_analysis():
     # Button callbacks run before widgets are instantiated on the next rerun,
     # so changing the navigation radio here is safe.
     st.session_state.active_upload = st.session_state.get("overview_upload")
-    st.session_state.nav_page = "Video Analysis"
+    st.session_state.nav_page = "Analyze"
 
 
 def clear_selected_video():
@@ -451,6 +453,7 @@ def analyze_video(upload, settings, preview, progress, status):
     active_event_keys = set()
     previous_gray = None
     last_zone_scan = None
+    last_annotated_frame = None
     start_time = time.perf_counter()
     max_frames = settings["max_frames"]
     try:
@@ -545,6 +548,7 @@ def analyze_video(upload, settings, preview, progress, status):
                 cv2.putText(frame, f"Person {conf:.0%}", (x,max(18,y-7)), cv2.FONT_HERSHEY_SIMPLEX,.5,color,1,cv2.LINE_AA)
             if not zone_scan_skipped:
                 active_event_keys = current_event_keys
+            last_annotated_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             if frame_i % 4 == 0 or frame_i == 1:
                 preview.image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), use_container_width=True)
                 elapsed = max(.001, time.perf_counter()-start_time)
@@ -558,17 +562,23 @@ def analyze_video(upload, settings, preview, progress, status):
         return {"incidents": run_incidents, "people": people_seen, "unique_people": len(unique_tracks), "frames": frame_i, "fps": final_fps,
                 "duration": duration, "processing_seconds": elapsed, "source_fps": fps_src,
                 "width": width, "height": height, "frame_activity": frame_activity,
-                "confidence_bins": confidence_bins}
+                "confidence_bins": confidence_bins, "overview_preview": last_annotated_frame}
     finally:
         cap.release()
         Path(temp_path).unlink(missing_ok=True)
 
 
 def render_overview():
-    page_heading("Security operations", "A clear view of analyzed video, confirmed person tracks, and events generated by your rules.")
-    st.markdown('<div class="session-banner"><span class="status-dot"></span><strong>SESSION READY</strong><span>Video analysis workspace · not a live camera feed</span></div>', unsafe_allow_html=True)
-    cols = st.columns(4, gap="medium")
     latest = st.session_state.last_run
+    st.markdown('<div class="eyebrow">AI-POWERED VIDEO INTELLIGENCE</div><div class="hero"><h1>Security, with clarity.</h1><p>Understand video activity, identify restricted-zone events, and review meaningful alerts in one focused workspace.</p></div>', unsafe_allow_html=True)
+    action_col, secondary_col, status_col = st.columns([1.25, 1.25, 3.5], gap="small")
+    with action_col:
+        st.button("Analyze a video", type="primary", on_click=lambda: st.session_state.update(nav_page="Analyze"), use_container_width=True)
+    with secondary_col:
+        st.button("Explore incidents", on_click=lambda: st.session_state.update(nav_page="Incidents"), use_container_width=True)
+    with status_col:
+        st.markdown('<div class="session-banner"><span class="status-dot"></span><strong>READY</strong><span>Uploaded clips are analyzed on this app host. This is not a live camera feed.</span></div>', unsafe_allow_html=True)
+    cols = st.columns(4, gap="medium")
     values = [("Videos analyzed", f"{st.session_state.videos_processed}", "This session"),
               ("Security events", f"{len(st.session_state.incidents)}", "Generated by configured rules"),
               ("People estimate", f"{latest['unique_people'] if latest else 0}", "Approximate tracks · latest run"),
@@ -576,14 +586,14 @@ def render_overview():
     for col, item in zip(cols, values):
         with col: metric(*item)
     st.write("")
-    st.markdown('<div class="section-title">Analyze a video</div><div class="section-note">Choose a clip to review detections and security events.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Start with a video</div><div class="section-note">Choose a clip to review detections and security events.</div>', unsafe_allow_html=True)
     upload = st.file_uploader("Choose a video", type=["mp4", "mov", "avi", "mkv"], key="overview_upload", label_visibility="collapsed")
     if upload:
         st.session_state.active_upload = upload
         st.caption(f"Ready to analyze · {upload.name} · {upload.size / 1_000_000:.1f} MB")
-        st.button("Open analysis workspace", type="primary", on_click=go_to_live_analysis, use_container_width=True)
+        st.button("Continue to analysis", type="primary", on_click=go_to_live_analysis, use_container_width=True)
     else:
-        st.button("Open analysis workspace", type="primary", on_click=lambda: st.session_state.update(nav_page="Video Analysis"), use_container_width=True)
+        st.caption("MP4, MOV, AVI, and MKV · processed by the computer or hosting service running this app.")
     if st.session_state.last_run:
         st.write("")
         r=st.session_state.last_run
@@ -592,6 +602,12 @@ def render_overview():
         if activity:
             st.markdown('<div class="section-title">Detection activity</div><div class="section-note">Confirmed person boxes by analyzed frame.</div>', unsafe_allow_html=True)
             st.line_chart(pd.DataFrame(activity).set_index("Frame"), height=210)
+        if st.session_state.latest_result is not None:
+            preview = st.session_state.latest_result.get("overview_preview")
+            if preview is not None:
+                st.image(preview, caption="Annotated frame from the most recent analysis", use_container_width=True)
+    else:
+        st.markdown('<div class="empty-panel"><div class="empty-kicker">YOUR WORKSPACE</div><div class="empty-title">A clearer view starts with a clip.</div><p>Upload a short video to see person detections, review rule-based events, and inspect the evidence frames captured during analysis.</p></div>', unsafe_allow_html=True)
     if not st.session_state.incidents:
         st.info("No security events recorded in this session yet.")
     else:
@@ -806,24 +822,29 @@ def render_settings():
     st.markdown('<div class="section-title">Session data</div><div class="section-note">Current counts and retention behavior.</div>',unsafe_allow_html=True)
     st.markdown(f'<div class="run-summary"><div><span>VIDEOS ANALYZED</span><strong>{st.session_state.videos_processed}</strong></div><div><span>EVENTS RECORDED</span><strong>{len(st.session_state.incidents)}</strong></div><div><span>RETENTION</span><strong>Current session</strong></div></div>', unsafe_allow_html=True)
     st.caption("Incident records and evidence are held in Streamlit session memory. Uploaded video is copied to a temporary file during processing and removed when the run ends. A cloud host processes the uploaded file on its service.")
-    if st.button("Clear session history"):
+    confirm_clear = st.checkbox("I understand this will remove all events and metrics from this session.", key="confirm_clear_history")
+    if st.button("Clear session history", disabled=not confirm_clear):
         st.session_state.incidents=[]; st.session_state.videos_processed=0; st.session_state.people_total=0
         st.session_state.last_fps=None; st.session_state.last_run=None; st.session_state.latest_result=None
         st.success("Session history cleared.")
 
 
 def main():
-    with st.sidebar:
-        st.markdown('<div class="brand"><div class="brand-mark">◉</div><div><div class="brand-name">Sentinel-Z</div><div class="brand-sub">Video security analysis</div></div></div>',unsafe_allow_html=True)
-        pages=["Overview","Video Analysis","Incidents","Evaluation","Settings"]
+    brand_col, nav_col, status_col = st.columns([1.05, 4, 1.1], vertical_alignment="center", gap="small")
+    with brand_col:
+        st.markdown('<div class="brand"><div class="brand-mark">◉</div><div><div class="brand-name">Sentinel-Z</div><div class="brand-sub">Security, with clarity</div></div></div>',unsafe_allow_html=True)
+    with nav_col:
+        pages=["Overview","Analyze","Incidents","Evaluation","Settings"]
         current=st.session_state.get("nav_page",st.session_state.get("page","Overview"))
         if current not in pages: current="Overview"
-        page=st.radio("Navigation",pages,index=pages.index(current),key="nav_page",label_visibility="collapsed")
+        page=st.radio("Navigation",pages,index=pages.index(current),key="nav_page",horizontal=True,label_visibility="collapsed")
         st.session_state.page=page
-        st.markdown("<div style='height:28px'></div><div class='eyebrow'>THIS SESSION</div><div style='font-size:13px;color:#6e6e73'><span class='status-dot'></span>Ready for analysis</div>",unsafe_allow_html=True)
+    with status_col:
+        st.markdown('<div style="font-size:12px;color:#6e6e73;text-align:right;white-space:nowrap"><span class="status-dot"></span>Session ready</div>',unsafe_allow_html=True)
+    st.markdown('<hr style="border:0;border-top:1px solid #e5e5ea;margin:4px 0 22px">',unsafe_allow_html=True)
     settings={}
     if page=="Overview": render_overview()
-    elif page=="Video Analysis": render_analysis(settings)
+    elif page=="Analyze": render_analysis(settings)
     elif page=="Incidents": render_incidents()
     elif page=="Evaluation": render_evaluation()
     else: render_settings()

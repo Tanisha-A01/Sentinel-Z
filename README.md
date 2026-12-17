@@ -1,6 +1,6 @@
 # Sentinel-Z
 
-A Streamlit video analysis app with a dark security-operations interface. It uses OpenCV DNN with the YOLOX-S model trained on COCO, filters results to the person class, draws detections and restricted-zone overlays, and records events when a detection intersects configured rules. When run locally, processing happens on your computer; when deployed to Streamlit Community Cloud, uploaded clips are processed by the hosted app.
+Sentinel-Z is a Streamlit video-analysis app for reviewing person detections and events produced by configured security rules. It uses OpenCV DNN with the YOLOX-S COCO model, keeps person-class detections, and can draw annotated frames and restricted-zone overlays. It analyzes uploaded clips; it is not a live-camera monitoring service.
 
 ## Run locally
 
@@ -13,16 +13,18 @@ python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Upload an MP4, MOV, AVI, or MKV on **Overview** or **Video Analysis**. Draw the restricted zone directly on the video frame with the rectangle canvas. By default, frame changes inside that zone trigger a person-model check of the zone; the app also rescans it every 0.75 seconds to catch people who pause. Motion alone never counts as a person. Rules flag restricted-zone entry, optional restricted-hours presence, and a person remaining in view beyond the configured duration. The frame limit bounds processing time. Metrics and evidence are held in the current Streamlit session; they are cleared when the app restarts.
+Upload an MP4, MOV, AVI, or MKV on **Overview** or **Analyze**. On the analysis page, draw one restricted-zone rectangle on the first frame; it locks after selection and can be redrawn with **Reset zone**. Motion inside the selected zone triggers a person-model check, with periodic rescans to catch people who pause. Motion itself is never counted as a person. Rules can generate restricted-zone, restricted-hours, and extended-presence events.
 
-The interface includes a measured overview, frame-level detection activity, confidence-band counts, incident filters, CSV export, and downloadable evidence frames. Incident priority is mapped transparently from the configured rule: restricted-hours presence is Critical, zone entry is High, and extended presence is Medium. Session history is kept in memory and is not persistent across restarts.
+## Interface
 
-## Detection and evaluation notes
+The app uses a light-first, restrained visual system, compact top navigation, session metrics, and a video-focused analysis workspace. Incidents can be searched and filtered, exported to CSV, reviewed, and downloaded as evidence images. Evaluation charts show measured run data; they do not claim precision or recall without labeled ground truth.
 
-The app downloads the YOLOX-S ONNX model from OpenCV Zoo on the first analysis and caches it on the app host. The optional small-person detail scan runs the full frame and four overlapping crops to enlarge distant people. It can improve recall in wide CCTV scenes, at the cost of slower analysis. The default person confidence threshold is higher to reduce false positives; lower it if the clip is difficult, understanding this can also admit false detections. Blurred, obscured, extremely small, or unusual-angle people can still be missed. The displayed people count is an approximate count of short-lived tracks, not a verified identity count. Review detections before acting on them. Model and implementation attribution: [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox), Apache-2.0.
+## Detection and limitations
 
-The uploaded file is written to a temporary file for OpenCV and deleted at the end of the run. In a cloud deployment, the file is processed by that hosting service, so use only footage you are allowed to upload. Precision, recall, F1, false alarms, and missed events are intentionally omitted until labeled ground-truth data is available. The UI does not claim those metrics without a matching evaluation dataset.
+The app downloads the YOLOX-S ONNX model from OpenCV Zoo on first analysis and caches it on the app host. Optional small-person scanning runs on overlapping crops to enlarge distant people, at the cost of processing time. The people total is an approximate track count; tracks may split or merge. Low-resolution, blurred, obstructed, or unusual-angle footage can produce missed detections or false positives. Review evidence before acting on alerts. Model attribution: [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox), Apache-2.0.
 
-## Scope
+Uploaded clips are copied to a temporary file for OpenCV and removed after processing. In a hosted deployment, video is processed by that hosting service. Use only footage you are allowed to upload. Incident history and metrics are held in the Streamlit session and do not persist through a host restart. This project does not include authentication or a trained surveillance-specific model.
 
-Incident history is session-only, and evidence is an annotated still frame rather than an exported video. This starter app does not include persistence, authentication, or a trained surveillance model.
+## Deployment
+
+The app entry point is `app.py`. Install the packages in `requirements.txt`, then deploy the repository through the existing Streamlit hosting workflow. After pushing changes to the connected GitHub branch, wait for the host to finish rebuilding and open the app to verify the Overview and Analyze pages.
