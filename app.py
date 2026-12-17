@@ -117,7 +117,10 @@ div[data-testid="stAlert"] svg {fill:#245b8f!important;color:#245b8f!important;}
 .page-hero-art svg {width:100%;height:100%;filter:drop-shadow(0 14px 25px rgba(0,0,0,.18));}
 div[data-testid="stDataFrame"],div[data-testid="stTable"] {border:1px solid #e2e2e7;border-radius:12px;overflow:hidden;}
 button:focus-visible,input:focus-visible {outline:3px solid #80bfff!important;outline-offset:2px;}
-@media (prefers-reduced-motion:no-preference) { button {transition:background-color .14s ease,border-color .14s ease;} }
+@media (prefers-reduced-motion:no-preference) {
+  button,[role="radio"],[role="checkbox"],[data-baseweb="switch"] {transition:transform .16s cubic-bezier(.2,.75,.25,1),box-shadow .2s ease,background-color .16s ease,border-color .16s ease!important;}
+  button:active,[role="radio"]:active,[role="checkbox"]:active,[data-baseweb="switch"]:active {transform:scale(.975);box-shadow:0 0 0 4px rgba(0,113,227,.16)!important;}
+}
 @media (max-width:900px) { .login-visual {min-height:500px;height:auto;padding:26px;} .login-visual-copy {margin-top:42px;padding-bottom:250px;} .login-title {font-size:44px;} .signal-art {width:52%;max-width:360px;max-height:235px;right:3%;bottom:11%;} .login-visual-foot {left:26px;bottom:20px;} }
 @media (max-width:760px) { [data-testid="stMainBlockContainer"] {padding:1rem 1rem 3rem;} .hero {padding-top:14px;} .hero h1 {font-size:35px;letter-spacing:-1.2px;} .metric {min-height:100px;padding:17px;} .metric-value {font-size:27px;} .run-summary {grid-template-columns:1fr;} .session-banner {align-items:flex-start;flex-wrap:wrap;} .login-visual {min-height:440px;height:auto;padding:24px;border-radius:23px;} .login-visual-copy {margin-top:36px;padding-bottom:225px;} .login-title {font-size:39px;letter-spacing:-1.5px;} .signal-art {width:62%;max-width:300px;max-height:205px;bottom:10%;right:2%;} .login-visual-foot {left:24px;bottom:18px;} .st-key-login-card {padding:26px 22px;margin-top:18px;} .page-hero {min-height:220px;padding:28px 25px;border-radius:22px;} .page-hero h1 {font-size:34px;letter-spacing:-1.1px;} .page-hero p {font-size:14px;max-width:78%;} .page-hero-art {right:-3%;width:145px;opacity:.7;} }
 </style>
