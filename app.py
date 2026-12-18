@@ -123,6 +123,117 @@ button:focus-visible,input:focus-visible {outline:3px solid #80bfff!important;ou
 }
 @media (max-width:900px) { .login-visual {min-height:500px;height:auto;padding:26px;} .login-visual-copy {margin-top:42px;padding-bottom:250px;} .login-title {font-size:44px;} .signal-art {width:52%;max-width:360px;max-height:235px;right:3%;bottom:11%;} .login-visual-foot {left:26px;bottom:20px;} }
 @media (max-width:760px) { [data-testid="stMainBlockContainer"] {padding:1rem 1rem 3rem;} .hero {padding-top:14px;} .hero h1 {font-size:35px;letter-spacing:-1.2px;} .metric {min-height:100px;padding:17px;} .metric-value {font-size:27px;} .run-summary {grid-template-columns:1fr;} .session-banner {align-items:flex-start;flex-wrap:wrap;} .login-visual {min-height:440px;height:auto;padding:24px;border-radius:23px;} .login-visual-copy {margin-top:36px;padding-bottom:225px;} .login-title {font-size:39px;letter-spacing:-1.5px;} .signal-art {width:62%;max-width:300px;max-height:205px;bottom:10%;right:2%;} .login-visual-foot {left:24px;bottom:18px;} .st-key-login-card {padding:26px 22px;margin-top:18px;} .page-hero {min-height:220px;padding:28px 25px;border-radius:22px;} .page-hero h1 {font-size:34px;letter-spacing:-1.1px;} .page-hero p {font-size:14px;max-width:78%;} .page-hero-art {right:-3%;width:145px;opacity:.7;} }
+/* Phase 1: consistent focus, accessible navigation and compact workspaces. */
+.stApp [data-testid="stMainBlockContainer"] {padding-top:1.15rem;}
+.stApp [data-testid="stCaptionContainer"] p {color:#596579!important;}
+.stApp [data-testid="stRadio"] label {border:1px solid transparent;border-radius:12px!important;padding:8px 11px!important;}
+.stApp [data-testid="stRadio"] label:has(input:checked),
+.stApp [data-testid="stRadio"] label[data-checked="true"] {background:#eaf3ff!important;border-color:#c7dcf9!important;color:#0754a4!important;}
+.stApp [data-testid="stRadio"] label:has(input:checked) p,
+.stApp [data-testid="stRadio"] label[data-checked="true"] p {color:#0754a4!important;font-weight:650;}
+.stApp [data-testid="stRadio"] label:focus-within {outline:2px solid #4d9aff;outline-offset:2px;}
+.stApp div[data-testid="stButton"] button[kind="primary"],
+.stApp div[data-testid="stButton"] button[kind="primary"] * {color:#fff!important;}
+.stApp div[data-testid="stButton"] button[kind="primary"]:hover,
+.stApp div[data-testid="stButton"] button[kind="primary"]:hover * {color:#fff!important;}
+.stApp [data-testid="stButton"] button:disabled {opacity:.48;}
+.page-hero {min-height:190px;padding:27px 34px;margin-bottom:18px;border-radius:22px;}
+.page-hero .eyebrow {margin-bottom:9px;}
+.page-hero h1 {font-size:clamp(31px,3.6vw,44px);}
+.page-hero-art {width:175px;height:135px;}
+.workspace-heading {padding:12px 0 15px;margin:0 0 12px;border-bottom:1px solid #e1e7ee;}
+.workspace-heading h1 {margin:0 0 7px;color:#10213a!important;font-weight:680;font-size:clamp(28px,3vw,37px);line-height:1.14;letter-spacing:-1px;}
+.workspace-heading p {margin:0;color:#526175!important;font-size:15px;line-height:1.5;max-width:820px;}
+.guest-note {padding:16px 17px;margin:0 0 12px;border:1px solid #c7dcf9;border-radius:14px;background:#eef5ff;color:#183857;line-height:1.55;}
+.guest-note strong {display:block;font-size:14px;margin-bottom:5px;color:#102c51;}
+.guest-note span {font-size:13px;color:#36536f;}
+.login-foot {color:#526175;}
+.login-visual {min-height:580px;height:auto;max-height:none;}
+.login-visual-copy {padding-bottom:245px;margin-top:48px;}
+.metric {min-height:106px;padding:18px 19px;}
+.metric-label {margin-bottom:12px;color:#526175!important;}
+.metric-note {color:#596579!important;}
+.setup-steps {margin:5px 0 0;padding-left:21px;color:#46556a;line-height:1.7;font-size:14px;}
+.setup-steps li {margin:4px 0;}
+.empty-panel {min-height:auto;padding:20px 24px;}
+.empty-title {font-size:20px;margin:0 0 8px;}
+@media (max-width:1000px) {
+  .page-hero-art {display:none;}
+  .page-hero p {max-width:100%;}
+  .stApp [data-testid="stRadio"] [role="radiogroup"] {flex-wrap:wrap;}
+}
+@media (max-width:760px) {
+  .page-hero {min-height:auto;padding:22px 24px;margin-bottom:14px;}
+  .workspace-heading {padding:7px 0 12px;margin-bottom:10px;}
+  .workspace-heading h1 {font-size:29px;}
+  .login-visual {min-height:440px;}
+  .login-visual-copy {padding-bottom:190px;margin-top:30px;}
+  .login-title {font-size:36px;}
+  .stApp [data-testid="stRadio"] label {padding:6px 9px!important;}
+}
+/* Polished product navigation and operator workspace. No external scripts. */
+:root { --navy:#13294d; --nav-text:#334862; --nav-muted:#596b80; --blue:#0071e3; }
+.stApp [data-testid="stMainBlockContainer"] {padding-top:4.6rem;padding-bottom:3rem;}
+.stApp [data-testid="stHeader"] {background:#ffffff!important;}
+.stApp .brand {padding:0;gap:10px;align-items:center;}
+.stApp .brand-mark {width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#122949,#1c559a);color:#fff;border:none;font-size:20px;box-shadow:0 5px 14px #173c6d24;}
+.stApp .brand-name {font-weight:750;letter-spacing:-.015em;font-size:19px;color:#13294d;}
+.stApp .brand-sub {font-size:9px;letter-spacing:.11em;color:#536984!important;margin-top:3px;}
+.st-key-product_nav {background:#f2f5f9;border:1px solid #dce3ed;padding:5px 7px;border-radius:14px;}
+.st-key-product_nav [data-testid="stHorizontalBlock"] {gap:.28rem;}
+.st-key-product_nav div[data-testid="stButton"] button {min-height:42px;padding:8px 7px;box-shadow:none!important;border-radius:10px!important;white-space:nowrap;gap:5px;}
+.stApp .st-key-product_nav div[data-testid="stButton"] button[kind="secondary"] {border:1px solid transparent!important;background:transparent!important;color:#3b4e67!important;}
+.stApp .st-key-product_nav div[data-testid="stButton"] button[kind="secondary"] * {color:#3b4e67!important;}
+.stApp .st-key-product_nav div[data-testid="stButton"] button[kind="secondary"]:hover {background:#e6edf6!important;border-color:#d7e1ef!important;}
+.stApp .st-key-product_nav div[data-testid="stButton"] button[kind="primary"] {background:#142d53!important;border:1px solid #142d53!important;box-shadow:0 3px 8px #17375e22!important;}
+.stApp .st-key-product_nav div[data-testid="stButton"] button[kind="primary"] * {color:#fff!important;font-weight:600;}
+.stApp .st-key-product_nav div[data-testid="stButton"] button[kind="primary"]:hover {background:#21416d!important;border-color:#21416d!important;}
+.st-key-product_nav button p {font-size:13px!important;}
+.st-key-product_nav button [data-testid="stIconMaterial"] {font-size:18px!important;}
+.st-key-session_control div[data-testid="stButton"] button {border-radius:10px!important;min-height:36px!important;}
+.session-pill {display:flex;align-items:center;justify-content:flex-start;gap:7px;font-size:12px;font-weight:650;color:#36526d;margin-bottom:3px;}
+.session-pill .session-dot {width:7px;height:7px;border-radius:50%;background:#087e80;}
+.nav-rule {height:1px;background:#dce4ee;margin:4px 0 4px;}
+.stApp [data-testid="stCaptionContainer"],.stApp [data-testid="stCaptionContainer"] * {color:#53657a!important;}
+.page-hero {min-height:176px;padding:26px 31px;border-radius:21px;margin:0 0 10px;box-shadow:0 8px 25px #11284d16;}
+.page-hero h1 {font-size:clamp(31px,3.2vw,43px);}
+.page-hero-art {width:166px;height:125px;}
+.workspace-heading {padding:8px 0 13px;margin:0 0 8px;border-bottom:1px solid #dfe6ee;}
+.workspace-heading h1 {font-size:35px;}
+.workspace-heading p {font-size:15px;color:#50627a!important;}
+.metric {border-color:#dae4ee;box-shadow:0 3px 8px #142d5306;border-radius:15px;min-height:105px;}
+.metric-note,.metric-label {color:#4f637c!important;}
+.stApp div[data-testid="stButton"] button,.stApp div[data-testid="stDownloadButton"] button {border-radius:11px!important;}
+.stApp div[data-testid="stButton"] button[kind="primary"] {min-height:43px;}
+.st-key-analysis_controls {border:1px solid #dce5ee;border-radius:16px;background:#fff;padding:20px 22px 15px;box-shadow:0 4px 18px #16375e08;}
+.st-key-analysis_controls .section-title {color:#172f52;font-size:19px;}
+.video-empty {min-height:314px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:26px;box-sizing:border-box;background:radial-gradient(ellipse at 54% 15%,#1e4872,#142b4a 49%,#0e2037);border:1px solid #22405f;color:#fff;border-radius:16px;}
+.video-empty .preview-mark {width:64px;height:46px;border:2px solid #8eb9e4;border-radius:9px;position:relative;margin-bottom:23px;}
+.video-empty .preview-mark::after {content:"";position:absolute;left:25px;top:13px;border-left:16px solid #bddfff;border-top:9px solid transparent;border-bottom:9px solid transparent;}
+.video-empty strong {color:#fff;letter-spacing:-.015em;font-size:20px;}
+.video-empty p {color:#c5d7e9!important;max-width:430px;line-height:1.55;font-size:14px;margin:8px 0 0;}
+.st-key-empty_incidents,.st-key-empty_evaluation {border:1px solid #dae3ee;border-radius:15px;background:#f7f9fc;padding:21px 24px;}
+.empty-state-title {color:#1c3658;font-size:21px;font-weight:680;letter-spacing:-.02em;margin:0 0 7px;}
+.empty-state-copy {color:#50627a;font-size:14px;line-height:1.6;margin:0 0 12px;max-width:680px;}
+.login-visual {min-height:550px;border-radius:24px;}
+.st-key-login-card {border-radius:20px;box-shadow:0 15px 50px #152e5520;}
+.stApp .login-foot {color:#52657c;}
+@media (max-width:1100px) {
+ .st-key-product_nav div[data-testid="stButton"] button {padding:6px 4px;white-space:normal;min-height:44px;}
+ .st-key-product_nav button p {font-size:12px!important;}
+}
+@media (max-width:760px) {
+ .stApp [data-testid="stMainBlockContainer"] {padding:4.4rem 1rem 2rem;}
+ .st-key-product_nav {padding:5px;}
+ .st-key-product_nav [data-testid="stHorizontalBlock"] {display:flex;flex-direction:row;flex-wrap:wrap;}
+ .st-key-product_nav [data-testid="stColumn"] {min-width:96px;flex:1 1 96px;}
+ .st-key-product_nav div[data-testid="stButton"] button {width:100%;}
+ .workspace-heading h1 {font-size:29px;}
+ .page-hero {min-height:auto;padding:21px 24px;}
+ .video-empty {min-height:246px;}
+ .st-key-analysis_controls {padding:17px;}
+ .login-visual {min-height:410px;}
+}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -168,19 +279,27 @@ def render_sign_in(configured: bool):
         st.markdown('''<section class="login-visual"><div class="login-brand"><span class="login-brand-mark">◉</span><span>SENTINEL-Z</span></div><div class="login-visual-copy"><span>VIDEO INTELLIGENCE</span><div class="login-title">See the signal.<br>Know what matters.</div><p>A clearer workspace for analyzing video, understanding detections, and reviewing the events that need your attention.</p></div><svg class="signal-art" viewBox="0 0 620 330" fill="none" aria-label="Abstract security frame illustration"><defs><linearGradient id="frameGlow" x1="70" y1="36" x2="540" y2="290" gradientUnits="userSpaceOnUse"><stop stop-color="#6FE5FF"/><stop offset="1" stop-color="#A78BFA"/></linearGradient><linearGradient id="glass" x1="95" y1="40" x2="500" y2="280" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity=".035"/></linearGradient></defs><rect x="66" y="28" width="488" height="264" rx="24" fill="url(#glass)" stroke="#fff" stroke-opacity=".3"/><path d="M66 84h488" stroke="#fff" stroke-opacity=".18"/><circle cx="94" cy="56" r="4" fill="#FF6B81"/><circle cx="109" cy="56" r="4" fill="#FFD166"/><circle cx="124" cy="56" r="4" fill="#5EE6A8"/><path d="M110 231h402M110 188h402M110 145h402M175 105v153M255 105v153M335 105v153M415 105v153M495 105v153" stroke="#fff" stroke-opacity=".09"/><path d="M258 244V188c0-25 18-43 42-43s42 18 42 43v56M243 245h114" stroke="url(#frameGlow)" stroke-width="5" stroke-linecap="round"/><circle cx="300" cy="126" r="20" stroke="url(#frameGlow)" stroke-width="5"/><path d="M233 125V99h29M368 125V99h-29M233 214v27h29M368 214v27h-29" stroke="#8CE8FF" stroke-width="4" stroke-linecap="round"/><circle cx="491" cy="124" r="35" stroke="#fff" stroke-opacity=".38"/><circle cx="491" cy="124" r="5" fill="#76E5FF"/><path d="M491 89v70M456 124h70" stroke="#fff" stroke-opacity=".2"/><rect x="407" y="207" width="111" height="34" rx="17" fill="#fff" fill-opacity=".12" stroke="#fff" stroke-opacity=".2"/><circle cx="426" cy="224" r="4" fill="#62E3AE"/><path d="M439 224h61" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/></svg><div class="login-visual-foot">A focused view of what matters</div></section>''', unsafe_allow_html=True)
     with form_col:
         with st.container(key="login-card"):
-            st.markdown('<div class="login-card-title">Welcome back</div><div class="login-card-copy">Sign in to your Sentinel-Z workspace.</div>', unsafe_allow_html=True)
             if configured:
+                st.markdown('<div class="login-card-title">Welcome back</div><div class="login-card-copy">Sign in to your Sentinel-Z workspace.</div>', unsafe_allow_html=True)
                 if st.button("Continue with email", type="primary", use_container_width=True, key="signin_email"):
                     st.login("email")
                 st.button("Continue with Google", use_container_width=True, key="signin_google", on_click=st.login, args=("google",))
                 st.caption("New here? Create an account or choose “Forgot password?” on the secure sign-in page.")
             else:
-                st.markdown('<div class="notice-panel"><strong>Accounts are not connected yet.</strong><br>Email sign-in, password recovery, and Google access will appear here after Auth0 is configured.</div>', unsafe_allow_html=True)
-                st.write("")
-                st.button("Continue to Sentinel-Z", type="primary", use_container_width=True,
+                st.markdown(
+                    '<div class="login-card-title">Your security workspace</div>'
+                    '<div class="login-card-copy">Analyze footage, configure security rules and review evidence.</div>'
+                    '<div class="guest-note"><strong>Guest access</strong><span>No account required. '
+                    'Analyses and incidents are available during this session only.</span></div>',
+                    unsafe_allow_html=True,
+                )
+                st.button("Launch guest workspace", type="primary", use_container_width=True,
                           key="continue_demo", on_click=lambda: st.session_state.update(demo_mode=True))
-                st.caption("Opens a session-only demo. No account is created.")
-        st.markdown('<div class="login-foot">Sign-in is handled by your configured identity provider. Sentinel-Z does not store your password.</div>', unsafe_allow_html=True)
+                st.caption("Use only video footage you have permission to upload.")
+        if configured:
+            st.markdown('<div class="login-foot">Sign-in is handled by your configured identity provider. Sentinel-Z does not store your password.</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div class="login-foot">Uploaded clips are processed by the app host. Guest access is not account authentication.</div>', unsafe_allow_html=True)
 
 
 def signed_in_name():
@@ -192,6 +311,12 @@ def signed_in_name():
 
 def page_heading(title: str, description: str, headline: str | None = None):
     display_title = headline or title
+    if title != "Overview":
+        st.markdown(
+            f'<section class="workspace-heading"><h1>{display_title}</h1><p>{description}</p></section>',
+            unsafe_allow_html=True,
+        )
+        return
     st.markdown(f'''<section class="page-hero"><div class="page-hero-copy"><div class="eyebrow">SENTINEL-Z&nbsp;&nbsp; / &nbsp;&nbsp;{title.upper()}</div><h1>{display_title}</h1><p>{description}</p></div><div class="page-hero-art" aria-hidden="true"><svg viewBox="0 0 220 170" fill="none"><rect x="17" y="17" width="186" height="136" rx="22" fill="#FFFFFF" fill-opacity=".08" stroke="#FFFFFF" stroke-opacity=".32"/><path d="M17 51h186" stroke="#FFFFFF" stroke-opacity=".24"/><circle cx="34" cy="34" r="3" fill="#FF718A"/><circle cx="46" cy="34" r="3" fill="#FFD166"/><circle cx="58" cy="34" r="3" fill="#61E6B0"/><path d="M48 129v-33c0-18 13-31 31-31s31 13 31 31v33M38 130h51" stroke="#78E6FF" stroke-width="4" stroke-linecap="round"/><circle cx="79" cy="52" r="14" stroke="#78E6FF" stroke-width="4"/><path d="M40 77V65h13M119 77V65h-13M40 111v13h13M119 111v13h-13" stroke="#B8A6FF" stroke-width="3" stroke-linecap="round"/><circle cx="164" cy="81" r="24" stroke="#FFFFFF" stroke-opacity=".5"/><circle cx="164" cy="81" r="4" fill="#78E6FF"/><path d="M164 57v48M140 81h48" stroke="#FFFFFF" stroke-opacity=".28"/></svg></div></section>''', unsafe_allow_html=True)
 
 
@@ -651,14 +776,14 @@ def analyze_video(upload, settings, preview, progress, status):
 
 def render_overview():
     latest = st.session_state.last_run
-    page_heading("Overview", "A clear workspace for analyzing video, reviewing detections, and understanding meaningful security events.", "Security, with clarity.")
+    page_heading("Overview", "Analyze recorded footage, identify security rule violations and review captured evidence.", "Security overview")
     action_col, secondary_col, status_col = st.columns([1.25, 1.25, 3.5], gap="small")
     with action_col:
         st.button("Analyze a video", type="primary", on_click=lambda: st.session_state.update(nav_page="Analyze"), use_container_width=True)
     with secondary_col:
         st.button("Explore incidents", on_click=lambda: st.session_state.update(nav_page="Incidents"), use_container_width=True)
     with status_col:
-        st.markdown('<div class="session-banner"><span class="status-dot"></span><strong>READY</strong><span>Uploaded clips are analyzed on this app host. This is not a live camera feed.</span></div>', unsafe_allow_html=True)
+        st.markdown('<div class="session-banner"><span class="status-dot"></span><strong>FOOTAGE ANALYSIS</strong><span>Recorded clips · no live camera feed</span></div>', unsafe_allow_html=True)
     cols = st.columns(4, gap="medium")
     values = [("Videos analyzed", f"{st.session_state.videos_processed}", "This session"),
               ("Security events", f"{len(st.session_state.incidents)}", "Generated by configured rules"),
@@ -667,14 +792,14 @@ def render_overview():
     for col, item in zip(cols, values):
         with col: metric(*item)
     st.write("")
-    st.markdown('<div class="section-title">Start with a video</div><div class="section-note">Choose a clip to review detections and security events.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Upload footage</div><div class="section-note">Choose a short clip, then configure the rules you want to apply.</div>', unsafe_allow_html=True)
     upload = st.file_uploader("Choose a video", type=["mp4", "mov", "avi", "mkv"], key="overview_upload", label_visibility="collapsed")
     if upload:
         st.session_state.active_upload = upload
         st.caption(f"Ready to analyze · {upload.name} · {upload.size / 1_000_000:.1f} MB")
         st.button("Continue to analysis", type="primary", on_click=go_to_live_analysis, use_container_width=True)
     else:
-        st.caption("MP4, MOV, AVI, and MKV · processed by the computer or hosting service running this app.")
+        st.caption("MP4, MOV, AVI, or MKV · footage is processed by the app host. Upload only clips you are authorized to use.")
     if st.session_state.last_run:
         st.write("")
         r=st.session_state.last_run
@@ -688,11 +813,18 @@ def render_overview():
             if preview is not None:
                 st.image(preview, caption="Annotated frame from the most recent analysis", use_container_width=True)
     else:
-        st.markdown('<div class="empty-panel"><div class="empty-kicker">YOUR WORKSPACE</div><div class="empty-title">A clearer view starts with a clip.</div><p>Upload a short video to see person detections, review rule-based events, and inspect the evidence frames captured during analysis.</p></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="empty-panel"><div class="empty-title">Run your first analysis</div>'
+            '<ol class="setup-steps"><li>Upload a short video of an authorized test area.</li>'
+            '<li>Draw a restricted zone and configure any duration or time rules.</li>'
+            '<li>Start analysis, then open Incidents to review evidence and Evaluation to inspect measured processing results.</li></ol></div>',
+            unsafe_allow_html=True,
+        )
     if not st.session_state.incidents:
         st.info("No security events recorded in this session yet.")
     else:
-        st.markdown('<div class="section-title">Recent security activity</div><div class="section-note">Latest events generated by configured rules.</div>', unsafe_allow_html=True)
+        pending = sum(e.get("status", "New") == "New" for e in st.session_state.incidents)
+        st.markdown(f'<div class="section-title">Recent security activity</div><div class="section-note">{pending} pending review · latest events from this session.</div>', unsafe_allow_html=True)
         recent = list(reversed(st.session_state.incidents[-5:]))
         st.dataframe(pd.DataFrame([{"Time": e.get("time", "—"), "Event": e.get("category", "—"),
                                    "Priority": e.get("severity", incident_severity(e.get("category", ""))),
@@ -704,24 +836,25 @@ def render_analysis(settings):
     page_heading("Video analysis", "Upload a clip, review confirmed person detections, and see rule-triggered events as they are found.")
     left, right = st.columns([1.7, 1], gap="large")
     with right:
-        st.markdown('<div class="section-title">Analysis settings</div><div class="section-note">Applied to the next run.</div>', unsafe_allow_html=True)
-        confidence = st.slider("Person confidence threshold", .40, .90, .45, .05, format="%.2f", help="Higher values reduce false detections; lower values can find weaker or distant people.")
-        detail_scan = st.toggle("Improve small-person detection", value=True, help="Scans overlapping image crops to enlarge distant people. This takes longer per frame.")
-        st.markdown("**Restricted zone**")
-        st.caption("Draw one rectangle on the video frame. It saves and locks after the first drag; use Reset zone only if you want to redraw it.")
-        motion_first = st.toggle("Check movement in the zone first", value=True,
-                                 help="Movement starts a person-model check inside the zone. The app also rescans every 0.75 seconds so a person who pauses can still be detected.")
-        loiter = st.number_input("Loitering duration (seconds)", min_value=1, max_value=3600, value=15, step=1)
-        hours_enabled = st.toggle("Enable restricted hours", value=False)
-        start=dt.time(22,0); end=dt.time(6,0)
-        if hours_enabled:
-            aa,bb=st.columns(2)
-            with aa: start=st.time_input("From",value=dt.time(22,0))
-            with bb: end=st.time_input("Until",value=dt.time(6,0))
-            st.caption("Schedule checks use the clip timeline, starting at 00:00:00, because uploads do not reliably include capture time.")
-        max_frames = st.select_slider("Frame processing limit", options=[300, 600, 1200, 2400, 6000], value=1200, format_func=lambda x:f"{x:,} frames")
-        settings={"confidence":confidence,"detail_scan":detail_scan,"loiter":loiter,"hours_enabled":hours_enabled,
-                  "hours_start":start,"hours_end":end,"max_frames":max_frames,"motion_first":motion_first}
+        with st.container(key="analysis_controls"):
+            st.markdown('<div class="section-title">Analysis settings</div><div class="section-note">Applied to the next run.</div>', unsafe_allow_html=True)
+            confidence = st.slider("Person confidence threshold", .40, .90, .45, .05, format="%.2f", help="A higher threshold can reduce false detections but may also miss people. A lower threshold may find weaker detections.")
+            detail_scan = st.toggle("Improve small-person detection", value=True, help="Scans overlapping image crops to enlarge distant people. This takes longer per frame.")
+            st.markdown("**Restricted zone**")
+            st.caption("Draw one rectangle on the video frame. It saves and locks after the first drag; use Reset zone only if you want to redraw it.")
+            motion_first = st.toggle("Check movement in the zone first", value=True,
+                                     help="Movement starts a person-model check inside the zone. The app also rescans every 0.75 seconds so a person who pauses can still be detected.")
+            loiter = st.number_input("Loitering duration (seconds)", min_value=1, max_value=3600, value=15, step=1)
+            hours_enabled = st.toggle("Enable restricted hours", value=False)
+            start=dt.time(22,0); end=dt.time(6,0)
+            if hours_enabled:
+                aa,bb=st.columns(2)
+                with aa: start=st.time_input("From",value=dt.time(22,0))
+                with bb: end=st.time_input("Until",value=dt.time(6,0))
+                st.caption("Schedule checks use the clip timeline, starting at 00:00:00, because uploads do not reliably include capture time.")
+            max_frames = st.select_slider("Frame processing limit", options=[300, 600, 1200, 2400, 6000], value=1200, format_func=lambda x:f"{x:,} frames")
+            settings={"confidence":confidence,"detail_scan":detail_scan,"loiter":loiter,"hours_enabled":hours_enabled,
+                      "hours_start":start,"hours_end":end,"max_frames":max_frames,"motion_first":motion_first}
     with left:
         if st.session_state.active_upload is None:
             upload_key = f"analysis_upload_{st.session_state.analysis_upload_version}"
@@ -730,7 +863,12 @@ def render_analysis(settings):
                 st.session_state.active_upload=uploaded
         upload=st.session_state.active_upload
         if upload is None:
-            st.markdown('<div class="surface"><div class="section-title">Video preview</div><div class="section-note">Your annotated video will appear here during processing.</div></div>',unsafe_allow_html=True)
+            st.markdown(
+                '<div class="video-empty"><div class="preview-mark" aria-hidden="true"></div>'
+                '<strong>No video selected</strong><p>Upload a clip above to preview the first frame, '
+                'draw a restricted zone and run analysis. Annotated frames will appear here.</p></div>',
+                unsafe_allow_html=True,
+            )
         else:
             name_col, change_col = st.columns([4, 1])
             with name_col: st.caption(f"Selected video · {upload.name} · {upload.size / 1_000_000:.1f} MB")
@@ -785,7 +923,10 @@ def render_incidents():
     page_heading("Incidents", "Review rule-triggered events from videos processed in this session.")
     events = list(reversed(st.session_state.incidents))
     if not events:
-        st.markdown('<div class="notice-panel"><strong>No incidents yet.</strong><br>Events appear here when an analyzed video matches one of your configured security rules.</div>', unsafe_allow_html=True)
+        with st.container(key="empty_incidents"):
+            st.markdown('<div class="empty-state-title">No incidents yet</div><div class="empty-state-copy">Events appear here when analyzed footage matches a configured security rule. Review captured evidence before taking action.</div>', unsafe_allow_html=True)
+            st.button("Analyze footage", type="primary", key="incidents_to_analyze",
+                      icon=":material/video_file:", on_click=lambda: st.session_state.update(nav_page="Analyze"))
         return
     st.markdown('<div class="section-title">Incident queue</div><div class="section-note">Severity labels use a visible rule mapping: restricted hours = Critical, zone entry = High, extended presence = Medium.</div>', unsafe_allow_html=True)
     filter_a, filter_b, search_col = st.columns([1, 1.4, 2], gap="medium")
@@ -849,7 +990,10 @@ def render_evaluation():
     page_heading("Run evaluation", "Inspect measured video-processing results without presenting unverified accuracy scores.")
     r = st.session_state.last_run
     if not r:
-        st.info("Run a video analysis to populate this page. Precision, recall, and F1 require labeled ground-truth annotations.")
+        with st.container(key="empty_evaluation"):
+            st.markdown('<div class="empty-state-title">No analysis results yet</div><div class="empty-state-copy">Run a video analysis to view measured frame counts and processing speed. Precision, recall, and F1 require labeled ground-truth annotations.</div>', unsafe_allow_html=True)
+            st.button("Run an analysis", type="primary", key="evaluation_to_analyze",
+                      icon=":material/monitoring:", on_click=lambda: st.session_state.update(nav_page="Analyze"))
         return
     cols = st.columns(5)
     measures = [("Frames processed", f"{r['frames']:,}", "Read from uploaded clip"),
@@ -925,23 +1069,40 @@ def main():
             render_sign_in(True)
             st.stop()
 
-    brand_col, nav_col, status_col = st.columns([1.05, 4, 1.35], vertical_alignment="center", gap="small")
+    pages = ["Overview", "Analyze", "Incidents", "Evaluation", "Settings"]
+    icons = [":material/dashboard:", ":material/video_file:", ":material/shield:",
+             ":material/monitoring:", ":material/settings:"]
+    current = st.session_state.get("nav_page", st.session_state.get("page", "Overview"))
+    if current not in pages:
+        current = "Overview"
+    # Page state is independent of widget state: each button navigates with
+    # a callback before the next run, just like the original radio navigation.
+    st.session_state.nav_page = current
+    st.session_state.page = current
+    brand_col, nav_col, status_col = st.columns([1.32, 5.05, 1.24], vertical_alignment="center", gap="medium")
     with brand_col:
-        st.markdown('<div class="brand"><div class="brand-mark">◉</div><div><div class="brand-name">Sentinel-Z</div><div class="brand-sub">Security, with clarity</div></div></div>',unsafe_allow_html=True)
+        st.markdown('<div class="brand"><div class="brand-mark">◉</div><div><div class="brand-name">Sentinel-Z</div><div class="brand-sub">Video intelligence</div></div></div>', unsafe_allow_html=True)
     with nav_col:
-        pages=["Overview","Analyze","Incidents","Evaluation","Settings"]
-        current=st.session_state.get("nav_page",st.session_state.get("page","Overview"))
-        if current not in pages: current="Overview"
-        page=st.radio("Navigation",pages,index=pages.index(current),key="nav_page",horizontal=True,label_visibility="collapsed")
-        st.session_state.page=page
+        with st.container(key="product_nav"):
+            tabs = st.columns(len(pages), gap="small")
+            for tab, name, icon in zip(tabs, pages, icons):
+                with tab:
+                    st.button(
+                        name, icon=icon, key=f"nav_{name.lower()}",
+                        type="primary" if current == name else "secondary",
+                        use_container_width=True,
+                        on_click=lambda target=name: st.session_state.update(nav_page=target),
+                    )
     with status_col:
-        if demo_mode:
-            st.caption("Demo session")
-            st.button("Exit demo", on_click=lambda: st.session_state.update(demo_mode=False), key="exit_demo")
-        else:
-            st.caption(f"Signed in · {signed_in_name()}")
-            st.button("Sign out", on_click=st.logout, key="signout")
-    st.markdown('<hr style="border:0;border-top:1px solid #e5e5ea;margin:4px 0 22px">',unsafe_allow_html=True)
+        with st.container(key="session_control"):
+            if demo_mode:
+                st.markdown('<div class="session-pill"><span class="session-dot"></span>Guest session</div>', unsafe_allow_html=True)
+                st.button("Exit workspace", on_click=lambda: st.session_state.update(demo_mode=False), key="exit_demo", use_container_width=True)
+            else:
+                st.caption(f"Signed in · {signed_in_name()}")
+                st.button("Sign out", on_click=st.logout, key="signout", use_container_width=True)
+    st.markdown('<div class="nav-rule"></div>', unsafe_allow_html=True)
+    page = current
     settings={}
     if page=="Overview": render_overview()
     elif page=="Analyze": render_analysis(settings)
